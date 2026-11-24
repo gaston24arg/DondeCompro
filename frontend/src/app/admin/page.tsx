@@ -692,14 +692,41 @@ export default function AdminGlobalPage() {
             onSubmit={handleUpdatePricing}
             className="bg-[var(--color-surface)] border-2 border-[var(--color-secondary)]/20 rounded-2xl p-5 shadow-xs space-y-4"
           >
-            <div>
-              <h2 className="font-extrabold text-base text-[var(--color-secondary)]">
-                Configurar Monto de Membresía (Mensual y Anual)
-              </h2>
-              <p className="text-xs text-[var(--color-text-muted)]">
-                Estos valores se muestran automáticamente a todos los comercios al abonar su
-                membresía.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-extrabold text-base text-[var(--color-secondary)]">
+                  Configurar Monto de Membresía (Mensual y Anual)
+                </h2>
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Estos valores se muestran automáticamente a todos los comercios al abonar su
+                  membresía.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await apiFetch<{
+                      expired_memberships: number;
+                      deactivated_merchants: number;
+                    }>("/admin/memberships/expire-overdue", {
+                      method: "POST",
+                      merchantId: null,
+                    });
+                    const text = `Barrido completado: ${res.expired_memberships} membresías vencidas, ${res.deactivated_merchants} comercios pausados.`;
+                    setMsg(text);
+                    toastSuccess(text);
+                    await loadAll();
+                  } catch (e) {
+                    const m = e instanceof Error ? e.message : "Error verificando vencimientos.";
+                    setErr(m);
+                    toastError(m);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 cursor-pointer shrink-0"
+              >
+                Verificar vencimientos ahora
+              </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div>

@@ -147,6 +147,15 @@ async def admin_record_membership(
     return await service.admin_record_membership_payment(db, admin_user, payload)
 
 
+@router.post("/admin/memberships/expire-overdue")
+async def admin_expire_overdue_memberships(
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, int]:
+    """Ejecuta el barrido de membresías vencidas y pasa EnFuncionamiento = No si corresponde."""
+    return await service.expire_overdue_memberships(db)
+
+
 # --- Configuración de Cuenta Receptora del SaaS (Admin Global) ---
 @router.get("/admin/payout-config", response_model=PlatformPayoutAdminOut)
 async def admin_get_payout_config(

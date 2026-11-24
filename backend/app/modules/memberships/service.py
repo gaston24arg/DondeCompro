@@ -471,3 +471,46 @@ async def upsert_merchant_billing_method(
     await db.commit()
     await db.refresh(row)
     return MerchantBillingMethodOut.model_validate(row)
+
+
+async def expire_overdue_memberships(db: AsyncSession) -> dict[str, int]:
+    """Marca como EXPIRED las membresías vencidas y desactiva EnFuncionamiento si no hay otra."""
+    now = datetime.now(UTC)
+    overdue_rows = (
+        await db.execute(
+            select(Membresia).where(
+                Membresia.status == MembershipPaymentStatus.PAID,
+                Membresia.period_end < now,
+            )
+        )
+    ).scalars().all()
+
+    affected_merchant_ids: set[UUID] = set()
+    for mem in overdue_rows:
+        mem.status = MembershipPaymentStatus.EXPIRED
+        affected_merchant_ids.add(mem.merchant_id)
+
+    deactivated = 0
+    for merchant_id in affected_merchant_ids:
+        still_valid = (
+            await db.execute(
+                select(Membresia.id).where(
+                    Membresia.merchant_id == merchant_id,
+                    Membresia.status == MembershipPaymentStatus.PAID,
+                    Membresia.period_end >= now,
+                )
+            )
+        ).first()
+        if still_valid is None:
+            merchant = (
+                await db.execute(select(Merchant).where(Merchant.id == merchant_id))
+            ).scalar_one_or_none()
+            if merchant is not None and merchant.en_funcionamiento:
+                merchant.en_funcionamiento = False
+                deactivated += 1
+
+    await db.commit()
+    return {
+        "expired_memberships": len(overdue_rows),
+        "deactivated_merchants": deactivated,
+    }

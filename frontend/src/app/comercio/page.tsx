@@ -34,6 +34,7 @@ import {
   setActiveMerchantId,
 } from "@/lib/api";
 import { geocodeExactAddress } from "@/lib/locations";
+import { buildReceiptWhatsAppUrl, printSaleReceipt } from "@/lib/receipt";
 import type {
   EarningsOverview,
   MasterProduct,
@@ -1568,6 +1569,7 @@ export default function MerchantPortalPage() {
                       <th className="p-2">Total</th>
                       <th className="p-2">Estado</th>
                       <th className="p-2">Código Reseña</th>
+                      <th className="p-2">Comprobante</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1589,6 +1591,25 @@ export default function MerchantPortalPage() {
                         </td>
                         <td className="p-2 font-mono text-[11px] text-[var(--color-secondary)]">
                           {s.review_token}
+                        </td>
+                        <td className="p-2">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => printSaleReceipt(activeMerchant, s)}
+                              className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer"
+                            >
+                              Imprimir
+                            </button>
+                            <a
+                              href={buildReceiptWhatsAppUrl(activeMerchant, s)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                            >
+                              WhatsApp
+                            </a>
+                          </div>
                         </td>
                       </tr>
                     ))}

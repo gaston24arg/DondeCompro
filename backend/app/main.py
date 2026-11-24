@@ -1,4 +1,6 @@
-from collections.abc import Awaitable, Callable
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,7 +10,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import app.db.models_registry  # noqa: F401
 from app.api.v1.router import api_router
 from app.core.config import settings
-from app.core.database import get_db
+from app.core.database import AsyncSessionLocal, get_db
+from app.modules.memberships.service import expire_overdue_memberships
+
+
+async def _membership_expiration_loop() -> None:
+    """Tarea periódica (cada 6 horas) que vence membresías expiradas automáticamente."""
+    await asyncio.sleep(10)
+    while True:
+        try:
+            async with AsyncSessionLocal() as db:
+                await expire_overdue_memberships(db)
+        except Exception:
+            pass
+        await asyncio.sleep(6 * 3600)
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    task = asyncio.create_task(_membership_expiration_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 def create_app() -> FastAPI:
@@ -16,6 +42,7 @@ def create_app() -> FastAPI:
         title=settings.APP_NAME,
         version="0.1.0",
         debug=settings.DEBUG,
+        lifespan=lifespan,
         openapi_url=f"{settings.API_V1_PREFIX}/openapi.json"
         if settings.ENVIRONMENT != "production"
         else None,

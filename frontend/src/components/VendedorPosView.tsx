@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
 import { apiFetch, formatARS } from "@/lib/api";
+import { buildReceiptWhatsAppUrl, printSaleReceipt } from "@/lib/receipt";
 import type {
   Category,
   EarningsOverview,
@@ -47,6 +48,7 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
   const { toastSuccess, toastError, toastInfo } = useToast();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [isSubmittingSale, setIsSubmittingSale] = useState(false);
+  const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
   const [tab, setTab] = useState<VendedorTab>("vender");
   const [products, setProducts] = useState<MerchantProduct[]>([]);
   const [services, setServices] = useState<MerchantService[]>([]);
@@ -228,6 +230,7 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
         toastSuccess(msg);
       }
 
+      setLastCompletedSale(sale);
       setCart([]);
       setCustomerName("");
       await loadPosData();
@@ -644,6 +647,31 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
                     </p>
                   </div>
                 )}
+
+                {lastCompletedSale && (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs space-y-2">
+                    <p className="font-bold text-emerald-800">
+                      Última venta: {lastCompletedSale.sale_number} ({formatARS(lastCompletedSale.total_amount)})
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => printSaleReceipt(merchant, lastCompletedSale)}
+                        className="flex-1 py-1.5 px-2.5 rounded-lg bg-[var(--color-secondary)] text-white font-bold cursor-pointer"
+                      >
+                        Imprimir Ticket
+                      </button>
+                      <a
+                        href={buildReceiptWhatsAppUrl(merchant, lastCompletedSale)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-600 text-white font-bold text-center"
+                      >
+                        Enviar WhatsApp
+                      </a>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -696,6 +724,7 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
                       <th className="p-2">Total</th>
                       <th className="p-2">Estado</th>
                       <th className="p-2">Código Reseña</th>
+                      <th className="p-2">Comprobante</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -707,6 +736,25 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
                         <td className="p-2 font-semibold">{s.status}</td>
                         <td className="p-2 font-mono text-[11px] text-[var(--color-secondary)]">
                           {s.review_token}
+                        </td>
+                        <td className="p-2">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => printSaleReceipt(merchant, s)}
+                              className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer"
+                            >
+                              Imprimir
+                            </button>
+                            <a
+                              href={buildReceiptWhatsAppUrl(merchant, s)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                            >
+                              WhatsApp
+                            </a>
+                          </div>
                         </td>
                       </tr>
                     ))}
