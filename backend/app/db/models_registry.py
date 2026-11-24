@@ -1,0 +1,56 @@
+"""Importa todos los modelos ORM para registrarlos en Base.metadata (Alembic y relaciones)."""
+
+from app.modules.auth.models import EmailVerificationCode, MerchantUser, User
+from app.modules.catalog.models import Category, MasterProduct, MasterService, Rubro
+from app.modules.geo.models import GeocodingCache
+from app.modules.inventory.models import (
+    MerchantProduct,
+    MerchantService,
+    PriceUpdateLog,
+    StockMovement,
+)
+from app.modules.memberships.models import (
+    MembershipPricing,
+    Membresia,
+    MerchantBillingMethod,
+    PlatformPayoutConfig,
+)
+from app.modules.merchants.models import Merchant, MerchantHour, MerchantRubro, MerchantSpecialHour
+from app.modules.payments_mp.models import MerchantMpConfig, MpWebhookEvent
+from app.modules.quotes.models import Quote, QuoteItem
+from app.modules.reviews.models import Review
+from app.modules.sales.models import Sale, SaleItem, SalePayment
+from app.modules.subscriptions.models import MerchantSubscription, SubscriptionPlan
+
+__all__ = [
+    "User",
+    "EmailVerificationCode",
+    "MerchantUser",
+    "Category",
+    "Rubro",
+    "MasterProduct",
+    "MasterService",
+    "Merchant",
+    "MerchantRubro",
+    "MerchantHour",
+    "MerchantSpecialHour",
+    "MerchantProduct",
+    "MerchantService",
+    "StockMovement",
+    "PriceUpdateLog",
+    "MembershipPricing",
+    "Membresia",
+    "PlatformPayoutConfig",
+    "MerchantBillingMethod",
+    "Quote",
+    "QuoteItem",
+    "Sale",
+    "SaleItem",
+    "SalePayment",
+    "MerchantMpConfig",
+    "MpWebhookEvent",
+    "Review",
+    "SubscriptionPlan",
+    "MerchantSubscription",
+    "GeocodingCache",
+]
