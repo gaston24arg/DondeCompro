@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LogOut, MapPin, ShieldCheck, Store, User as UserIcon } from "lucide-react";
+import { Home, LogOut, MapPin, ShieldCheck, Store, User as UserIcon } from "lucide-react";
 import { apiFetch, clearSession, getToken } from "@/lib/api";
 import type { UserProfile } from "@/lib/types";
 
@@ -64,6 +64,10 @@ export default function Navbar() {
         </Link>
 
         <nav className="flex items-center gap-1.5">
+          <Link href="/inicio" className={navLinkClass("/inicio")}>
+            <Home className="w-4 h-4" />
+            <span className="hidden sm:inline">Inicio</span>
+          </Link>
           <Link href="/" className={navLinkClass("/")}>
             <MapPin className="w-4 h-4" />
             <span className="hidden sm:inline">Consumidor</span>

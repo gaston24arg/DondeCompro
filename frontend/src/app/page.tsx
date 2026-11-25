@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch, formatARS, getToken } from "@/lib/api";
+import LandingHome from "@/components/LandingHome";
 import { useToast } from "@/components/ToastProvider";
 import {
   DEFAULT_NEUQUEN_LOCATION,
@@ -315,39 +316,7 @@ export default function ConsumerHomePage() {
   }
 
   if (!isAuthenticated) {
-    return (
-      <div className="flex-1 flex items-center justify-center p-6">
-        <div className="bg-[var(--color-surface)] border border-slate-200 rounded-3xl shadow-xl max-w-lg w-full p-8 text-center space-y-5">
-          <div className="w-16 h-16 rounded-2xl bg-[var(--color-primary)] text-white flex items-center justify-center mx-auto shadow-md">
-            <MapPin className="w-9 h-9" />
-          </div>
-          <div className="space-y-2">
-            <h1 className="text-2xl font-extrabold text-[var(--color-secondary)]">
-              Bienvenido a DondeCompro
-            </h1>
-            <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">
-              Para buscar hasta <strong>5 productos o servicios</strong> en comercios cercanos y ver
-              distancias exactas en el mapa, ingresá con tu cuenta de{" "}
-              <strong>Google</strong>, <strong>Apple</strong> o creá tu cuenta validada por correo.
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-            <Link
-              href="/login"
-              className="flex-1 py-3 px-4 rounded-xl font-bold text-sm bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white shadow-sm transition-colors"
-            >
-              Ingresar / Crear cuenta
-            </Link>
-            <Link
-              href="/comercio"
-              className="flex-1 py-3 px-4 rounded-xl font-bold text-sm bg-slate-100 hover:bg-slate-200 text-[var(--color-secondary)] transition-colors"
-            >
-              Soy un Comercio
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
+    return <LandingHome />;
   }
 
   return (

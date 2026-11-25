@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" role="img" aria-label="Panel POS, control de stock y cobros QR de Mercado Pago para comercios en DondeCompro">
+  <defs>
+    <linearGradient id="navyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#072083"/>
+      <stop offset="100%" stop-color="#04134D"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-12%" y="-12%" width="124%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#072083" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <!-- Fondo -->
+  <rect width="800" height="560" rx="28" fill="#F1F5F9"/>
+  <circle cx="690" cy="95" r="120" fill="#F85B1A" fill-opacity="0.10"/>
+  <circle cx="110" cy="470" r="110" fill="#072083" fill-opacity="0.08"/>
+
+  <!-- Tablet POS Principal -->
+  <g filter="url(#cardShadow)">
+    <rect x="44" y="42" width="520" height="440" rx="24" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2"/>
+    <!-- Barra superior POS -->
+    <path d="M44 66C44 52.7 54.7 42 68 42H540C553.3 42 564 52.7 564 66V100H44V66Z" fill="url(#navyGrad)"/>
+    <circle cx="74" cy="71" r="10" fill="#F85B1A"/>
+    <text x="94" y="76" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="15" fill="#FFFFFF">Portal Comercio · Caja Diaria POS</text>
+    <rect x="446" y="59" width="98" height="24" rx="12" fill="#F5B700"/>
+    <text x="495" y="75" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="11" fill="#0F172A">POS_FULL</text>
+
+    <!-- Tarjetas de Ganancia Hoy / Mes -->
+    <rect x="64" y="118" width="232" height="74" rx="14" fill="#EFF6FF" stroke="#BFDBFE"/>
+    <text x="80" y="140" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="11" fill="#072083">GANANCIA DEL DÍA</text>
+    <text x="80" y="172" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="24" fill="#072083">$ 184.500</text>
+
+    <rect x="312" y="118" width="232" height="74" rx="14" fill="#FFF7ED" stroke="#FED7AA"/>
+    <text x="328" y="140" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="11" fill="#F85B1A">STOCK &amp; KARDEX</text>
+    <text x="328" y="172" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="22" fill="#0F172A">248 Artículos</text>
+
+    <!-- Filas de catálogo / venta -->
+    <rect x="64" y="210" width="480" height="44" rx="10" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="80" y="237" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="13" fill="#0F172A">2x Cemento Portland 50kg</text>
+    <text x="526" y="237" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="13" fill="#072083">$ 24.800</text>
+
+    <rect x="64" y="264" width="480" height="44" rx="10" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="80" y="291" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="13" fill="#0F172A">1x Látex Interior Blanco 20L</text>
+    <text x="526" y="291" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="13" fill="#072083">$ 68.000</text>
+
+    <rect x="64" y="318" width="480" height="44" rx="10" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="80" y="345" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="13" fill="#0F172A">1x Instalación Eléctrica (Servicio)</text>
+    <text x="526" y="345" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="13" fill="#072083">$ 35.000</text>
+
+    <!-- Botones de cobro + ticket -->
+    <rect x="64" y="384" width="230" height="48" rx="14" fill="#F85B1A"/>
+    <text x="179" y="413" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="14" fill="#FFFFFF">Cobrar $ 127.800</text>
+
+    <rect x="308" y="384" width="112" height="48" rx="14" fill="#072083"/>
+    <text x="364" y="413" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="12" fill="#FFFFFF">Imprimir</text>
+
+    <rect x="430" y="384" width="114" height="48" rx="14" fill="#10B981"/>
+    <text x="487" y="413" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="12" fill="#FFFFFF">WhatsApp</text>
+  </g>
+
+  <!-- Tarjeta flotante derecha: QR Mercado Pago + POSNET -->
+  <g filter="url(#cardShadow)" transform="translate(530 155)">
+    <rect width="230" height="250" rx="22" fill="#FFFFFF" stroke="#009EE3" stroke-width="2.5"/>
+    <rect x="20" y="18" width="190" height="32" rx="10" fill="#009EE3"/>
+    <text x="115" y="39" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="12" fill="#FFFFFF">Cobro QR / POSNET MP</text>
+
+    <!-- QR estilizado -->
+    <g transform="translate(55 68)" fill="#0F172A">
+      <rect width="36" height="36" rx="4" fill="none" stroke="#072083" stroke-width="6"/>
+      <rect x="10" y="10" width="16" height="16" rx="2" fill="#F85B1A"/>
+      <rect x="84" y="0" width="36" height="36" rx="4" fill="none" stroke="#072083" stroke-width="6"/>
+      <rect x="94" y="10" width="16" height="16" rx="2" fill="#072083"/>
+      <rect x="0" y="84" width="36" height="36" rx="4" fill="none" stroke="#072083" stroke-width="6"/>
+      <rect x="10" y="94" width="16" height="16" rx="2" fill="#072083"/>
+      <rect x="48" y="8" width="14" height="14" rx="2"/>
+      <rect x="48" y="32" width="24" height="14" rx="2"/>
+      <rect x="48" y="56" width="14" height="24" rx="2" fill="#F85B1A"/>
+      <rect x="70" y="56" width="24" height="14" rx="2"/>
+      <rect x="102" y="56" width="18" height="24" rx="2"/>
+      <rect x="54" y="92" width="24" height="24" rx="3" fill="#009EE3"/>
+      <rect x="88" y="92" width="32" height="12" rx="2"/>
+      <rect x="88" y="110" width="20" height="10" rx="2"/>
+    </g>
+
+    <rect x="26" y="204" width="178" height="28" rx="14" fill="#ECFDF5"/>
+    <text x="115" y="222" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="11" fill="#047857">✓ Acreditación automática</text>
+  </g>
+
+  <!-- Insignia flotante inferior: Equipo hasta 6 usuarios -->
+  <g filter="url(#cardShadow)" transform="translate(470 436)">
+    <rect width="286" height="76" rx="18" fill="#072083"/>
+    <circle cx="40" cy="38" r="18" fill="#F85B1A"/>
+    <text x="40" y="43" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="14" fill="#FFFFFF">6</text>
+    <text x="72" y="34" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="13" fill="#FFFFFF">Equipo Multi-Perfil</text>
+    <text x="72" y="52" font-family="Segoe UI, Arial, sans-serif" font-weight="600" font-size="11" fill="#BFDBFE">1 Supervisor + hasta 5 Vendedores</text>
+  </g>
+</svg>

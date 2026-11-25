@@ -445,10 +445,10 @@ export default function LoginPage() {
               <input
                 type="password"
                 required
-                minLength={8}
+                minLength={mode === "register" ? 8 : 4}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mínimo 8 caracteres"
+                placeholder={mode === "register" ? "Mínimo 8 caracteres" : "Tu contraseña"}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-[var(--color-primary)]"
               />
             </div>
@@ -507,6 +507,13 @@ export default function LoginPage() {
             className="w-full py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 cursor-pointer"
           >
             Demo Consumidor (vecino.nqn@dondecompro.app)
+          </button>
+          <button
+            type="button"
+            onClick={() => quickLogin("pruebacomercio@dondecompro.app", "123456", "/comercio")}
+            className="w-full py-1.5 rounded-lg text-xs font-bold bg-orange-100 hover:bg-orange-200 text-[var(--color-primary)] cursor-pointer"
+          >
+            PruebaComercio (pruebacomercio@dondecompro.app / 123456)
           </button>
           <button
             type="button"
