@@ -1,6 +1,12 @@
 """Importa todos los modelos ORM para registrarlos en Base.metadata (Alembic y relaciones)."""
 
 from app.modules.auth.models import EmailVerificationCode, MerchantUser, User
+from app.modules.catalog.global_models import (
+    CatalogCategory,
+    CatalogRubro,
+    CatalogSubcategory,
+    GlobalCatalogProduct,
+)
 from app.modules.catalog.models import Category, MasterProduct, MasterService, Rubro
 from app.modules.geo.models import GeocodingCache, SearchDemandLog
 from app.modules.inventory.models import (
@@ -28,6 +34,10 @@ __all__ = [
     "MerchantUser",
     "Category",
     "Rubro",
+    "CatalogRubro",
+    "CatalogCategory",
+    "CatalogSubcategory",
+    "GlobalCatalogProduct",
     "MasterProduct",
     "MasterService",
     "Merchant",
