@@ -32,7 +32,7 @@ router = APIRouter(prefix="/merchant/catalog", tags=["Oferta del Comercio (Produ
 @router.get("/available-master-products", response_model=list[MasterProductOut])
 async def available_master_products(
     q: str | None = None,
-    limit: int = Query(default=100, ge=1, le=200),
+    limit: int = Query(default=200, ge=1, le=500),
     ctx: MerchantContext = Depends(get_current_merchant_context),
     db: AsyncSession = Depends(get_db),
 ) -> list[MasterProductOut]:

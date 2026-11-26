@@ -8,7 +8,8 @@ from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import MerchantContext
 from app.modules.catalog import service as catalog_service
-from app.modules.catalog.models import MasterProduct, MasterService
+from app.modules.catalog.global_models import CatalogRubro, GlobalCatalogProduct
+from app.modules.catalog.models import Category, MasterProduct, MasterService, Rubro
 from app.modules.catalog.schemas import MasterProductOut, MasterServiceOut
 from app.modules.inventory.models import (
     MerchantProduct,
@@ -32,6 +33,7 @@ from app.modules.inventory.schemas import (
 from app.modules.merchants.models import MerchantRubro
 from app.shared.enums import (
     CatalogStatus,
+    CategoryScope,
     ItemKind,
     OperatingMode,
     PriceUpdateReason,
@@ -227,6 +229,93 @@ async def _get_merchant_rubro_ids(db: AsyncSession, merchant_id: UUID) -> list[U
     )
 
 
+_LEGACY_RUBRO_SLUG_ALIASES: dict[str, list[str]] = {
+    "almacen-supermercado": ["almacen-y-autoservicio"],
+    "ferreteria-construccion": ["ferreteria-y-corralon"],
+    "gastronomia-panaderia": ["almacen-y-autoservicio"],
+    "electricidad-iluminacion": ["ferreteria-y-corralon"],
+    "pintureria-decoracion": ["ferreteria-y-corralon"],
+}
+
+
+async def _sync_global_products_to_master_for_rubros(
+    db: AsyncSession, rubro_ids: list[UUID]
+) -> None:
+    """Sincroniza automáticamente artículos de global_catalog_products hacia master_products
+    para los rubros asignados al comercio, de modo que aparezcan en su Catálogo Maestro."""
+    rubro_rows = (
+        await db.execute(select(Rubro.id, Rubro.slug).where(Rubro.id.in_(rubro_ids)))
+    ).all()
+    if not rubro_rows:
+        return
+
+    slug_to_rubro_id: dict[str, UUID] = {}
+    for rid, rslug in rubro_rows:
+        slug_to_rubro_id[rslug] = rid
+        for alias in _LEGACY_RUBRO_SLUG_ALIASES.get(rslug, []):
+            slug_to_rubro_id.setdefault(alias, rid)
+
+    target_slugs = list(slug_to_rubro_id.keys())
+    cat_rubros = (
+        await db.execute(
+            select(CatalogRubro.id, CatalogRubro.slug).where(CatalogRubro.slug.in_(target_slugs))
+        )
+    ).all()
+    if not cat_rubros:
+        return
+
+    cr_id_to_rubro_id = {cr_id: slug_to_rubro_id[cr_slug] for cr_id, cr_slug in cat_rubros}
+    globals_list = (
+        await db.execute(
+            select(GlobalCatalogProduct).where(
+                GlobalCatalogProduct.rubro_id.in_(list(cr_id_to_rubro_id.keys()))
+            )
+        )
+    ).scalars().all()
+    if not globals_list:
+        return
+
+    barcodes = [g.barcode for g in globals_list if g.barcode]
+    existing_eans = set(
+        (
+            await db.execute(
+                select(MasterProduct.ean_barcode).where(MasterProduct.ean_barcode.in_(barcodes))
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    missing = [g for g in globals_list if g.barcode not in existing_eans]
+    if not missing:
+        return
+
+    default_cat_id = (
+        await db.execute(
+            select(Category.id)
+            .where(Category.scope.in_([CategoryScope.PRODUCT, CategoryScope.BOTH]))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if default_cat_id is None:
+        return
+
+    for g in missing:
+        mapped_rubro_id = cr_id_to_rubro_id.get(g.rubro_id) if g.rubro_id else None
+        db.add(
+            MasterProduct(
+                category_id=default_cat_id,
+                rubro_id=mapped_rubro_id,
+                name=g.canonical_name[:200],
+                brand=g.brand[:120] if g.brand else None,
+                ean_barcode=g.barcode,
+                default_image_url=g.image_url[:500] if g.image_url else None,
+                status=CatalogStatus.ACTIVE,
+            )
+        )
+    await db.commit()
+
+
 async def list_available_master_products_for_merchant(
     db: AsyncSession, merchant_id: UUID, q: str | None = None, limit: int = 100
 ) -> list[MasterProductOut]:
@@ -234,6 +323,7 @@ async def list_available_master_products_for_merchant(
     rubro_ids = await _get_merchant_rubro_ids(db, merchant_id)
     if not rubro_ids:
         return []
+    await _sync_global_products_to_master_for_rubros(db, rubro_ids)
     rows = await catalog_service.list_master_products(
         db, q=q, rubro_ids=rubro_ids, status_filter=CatalogStatus.ACTIVE, limit=limit
     )

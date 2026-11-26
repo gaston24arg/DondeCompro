@@ -198,7 +198,7 @@ export default function MerchantPortalPage() {
       ] = await Promise.all([
         apiFetch<MerchantProduct[]>("/merchant/catalog/products", { merchantId: merchant.id }),
         apiFetch<MerchantService[]>("/merchant/catalog/services", { merchantId: merchant.id }),
-        apiFetch<MasterProduct[]>("/merchant/catalog/available-master-products?limit=150", {
+        apiFetch<MasterProduct[]>("/merchant/catalog/available-master-products?limit=500", {
           merchantId: merchant.id,
         }),
         apiFetch<MasterService[]>("/merchant/catalog/available-master-services?limit=150", {
@@ -1300,7 +1300,21 @@ export default function MerchantPortalPage() {
                     Productos Maestros ({masterProducts.length})
                   </h3>
                   {masterProducts
-                    .filter((p) => p.name.toLowerCase().includes(masterSearch.toLowerCase()))
+                    .filter((p) => {
+                      const norm = (s: string) =>
+                        s
+                          .normalize("NFD")
+                          .replace(/[\u0300-\u036f]/g, "")
+                          .toLowerCase();
+                      const qNorm = norm(masterSearch.trim());
+                      if (!qNorm) return true;
+                      return (
+                        norm(p.name).includes(qNorm) ||
+                        norm(p.brand || "").includes(qNorm) ||
+                        (p.ean_barcode || "").includes(qNorm)
+                      );
+                    })
+                    .slice(0, masterSearch.trim() ? 100 : 40)
                     .map((p) => {
                       const already = selectedProdIds.has(p.id);
                       return (
