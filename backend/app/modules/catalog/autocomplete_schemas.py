@@ -84,3 +84,75 @@ class CatalogSearchResponse(BaseModel):
     query: str
     total: int
     items: list[GlobalProductOut]
+
+
+class GlobalProductListOut(BaseModel):
+    total: int
+    verified_total: int
+    items: list[GlobalProductOut]
+
+
+class GlobalProductCreateIn(BaseModel):
+    barcode: str
+    canonical_name: str
+    brand: str | None = None
+    rubro_id: UUID | None = None
+    category_id: UUID | None = None
+    subcategory_id: UUID | None = None
+    presentation: str | None = None
+    image_url: str | None = None
+    source: str = "manual_verified"
+    is_verified: bool = True
+
+
+class GlobalProductUpdateIn(BaseModel):
+    canonical_name: str | None = None
+    brand: str | None = None
+    rubro_id: UUID | None = None
+    category_id: UUID | None = None
+    subcategory_id: UUID | None = None
+    presentation: str | None = None
+    image_url: str | None = None
+    is_verified: bool | None = None
+
+
+class BrandSummaryOut(BaseModel):
+    brand: str
+    products_count: int
+    verified_count: int
+
+
+class BrandRenameIn(BaseModel):
+    old_brand: str
+    new_brand: str
+
+
+class BrandRenameOut(BaseModel):
+    updated_count: int
+    old_brand: str
+    new_brand: str
+
+
+class TaxonomyRubroCreateIn(BaseModel):
+    name: str
+    icon: str | None = None
+    sort_order: int = 100
+
+
+class TaxonomyRubroUpdateIn(BaseModel):
+    name: str | None = None
+    icon: str | None = None
+    sort_order: int | None = None
+    is_active: bool | None = None
+
+
+class TaxonomyCategoryCreateIn(BaseModel):
+    rubro_id: UUID
+    name: str
+    sort_order: int = 100
+
+
+class TaxonomySubcategoryCreateIn(BaseModel):
+    category_id: UUID
+    name: str
+    sort_order: int = 100

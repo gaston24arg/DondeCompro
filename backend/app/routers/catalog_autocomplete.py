@@ -1,26 +1,39 @@
 """Endpoints FastAPI de Autocompletado, Escaneo de Código de Barras y Taxonomía Comercial."""
 
 import json
+import re
+import unicodedata
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import Select, case, func, literal, or_, select
+from sqlalchemy import Select, case, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
+from app.core.dependencies import require_global_admin
 from app.core.rate_limit import _get_redis
 from app.core.security import decode_token
-from app.modules.auth.models import MerchantUser
+from app.modules.auth.models import MerchantUser, User
 from app.modules.catalog.autocomplete_schemas import (
     BarcodeLookupResponse,
+    BrandRenameIn,
+    BrandRenameOut,
+    BrandSummaryOut,
     CatalogSearchResponse,
+    GlobalProductCreateIn,
+    GlobalProductListOut,
     GlobalProductOut,
+    GlobalProductUpdateIn,
     MerchantInventoryMatchOut,
+    TaxonomyCategoryCreateIn,
     TaxonomyCategoryOut,
     TaxonomyNodeOut,
+    TaxonomyRubroCreateIn,
     TaxonomyRubroOut,
+    TaxonomyRubroUpdateIn,
+    TaxonomySubcategoryCreateIn,
     TaxonomySubcategoryOut,
     TaxonomyTreeOut,
 )
@@ -28,6 +41,7 @@ from app.modules.catalog.barcode_utils import validate_barcode
 from app.modules.catalog.global_models import (
     CatalogCategory,
     CatalogRubro,
+    CatalogSubcategory,
     GlobalCatalogProduct,
 )
 from app.modules.catalog.models import MasterProduct
@@ -326,3 +340,439 @@ async def get_catalog_taxonomy(
         pass
 
     return tree
+
+
+# ==============================================================================
+# MANTENIMIENTO ADMIN: ARTÍCULOS GLOBALES, MARCAS, RUBROS Y SUBRUBROS
+# ==============================================================================
+
+
+def _slugify(text: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", text.strip().lower())
+    no_accents = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", "-", no_accents).strip("-")
+
+
+async def _invalidate_taxonomy_cache() -> None:
+    try:
+        redis = _get_redis()
+        await redis.delete(_TAXONOMY_CACHE_KEY)
+    except Exception:
+        pass
+
+
+@router.get("/admin/global-products", response_model=GlobalProductListOut)
+async def admin_list_global_products(
+    q: str | None = Query(default=None, description="Buscar por nombre, marca o código de barras"),
+    rubro_id: UUID | None = Query(default=None),
+    category_id: UUID | None = Query(default=None),
+    subcategory_id: UUID | None = Query(default=None),
+    brand: str | None = Query(default=None),
+    verified: bool | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> GlobalProductListOut:
+    """Listado filtrable de artículos del Catálogo Maestro Global para Mantenimiento Admin."""
+    filters = []
+    if q and q.strip():
+        term = q.strip()
+        filters.append(
+            or_(
+                GlobalCatalogProduct.barcode.ilike(f"%{term}%"),
+                GlobalCatalogProduct.canonical_name.ilike(f"%{term}%"),
+                GlobalCatalogProduct.brand.ilike(f"%{term}%"),
+            )
+        )
+    if rubro_id is not None:
+        filters.append(GlobalCatalogProduct.rubro_id == rubro_id)
+    if category_id is not None:
+        filters.append(GlobalCatalogProduct.category_id == category_id)
+    if subcategory_id is not None:
+        filters.append(GlobalCatalogProduct.subcategory_id == subcategory_id)
+    if brand is not None and brand.strip():
+        filters.append(func.lower(GlobalCatalogProduct.brand) == brand.strip().lower())
+    if verified is not None:
+        filters.append(GlobalCatalogProduct.is_verified.is_(verified))
+
+    total_stmt = select(func.count(GlobalCatalogProduct.id)).where(*filters)
+    total = int((await db.execute(total_stmt)).scalar_one() or 0)
+
+    verified_stmt = select(func.count(GlobalCatalogProduct.id)).where(
+        *filters, GlobalCatalogProduct.is_verified.is_(True)
+    )
+    verified_total = int((await db.execute(verified_stmt)).scalar_one() or 0)
+
+    items_stmt = (
+        select(GlobalCatalogProduct)
+        .options(
+            selectinload(GlobalCatalogProduct.rubro),
+            selectinload(GlobalCatalogProduct.category),
+            selectinload(GlobalCatalogProduct.subcategory),
+        )
+        .where(*filters)
+        .order_by(
+            GlobalCatalogProduct.is_verified.desc(),
+            GlobalCatalogProduct.canonical_name.asc(),
+        )
+        .offset(offset)
+        .limit(limit)
+    )
+    rows = (await db.execute(items_stmt)).scalars().all()
+    return GlobalProductListOut(
+        total=total,
+        verified_total=verified_total,
+        items=[_serialize_global_product(p) for p in rows],
+    )
+
+
+@router.post(
+    "/admin/global-products",
+    response_model=GlobalProductOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def admin_create_global_product(
+    payload: GlobalProductCreateIn,
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> GlobalProductOut:
+    """Da de alta un artículo nuevo en global_catalog_products validando GS1."""
+    check = validate_barcode(payload.barcode)
+    if not check.is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=check.reason or "Código de barras inválido.",
+        )
+
+    dup = (
+        await db.execute(
+            select(GlobalCatalogProduct.id).where(
+                GlobalCatalogProduct.barcode == check.normalized
+            )
+        )
+    ).scalar_one_or_none()
+    if dup is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Ya existe un artículo global con el código {check.normalized}.",
+        )
+
+    prod = GlobalCatalogProduct(
+        barcode=check.normalized,
+        canonical_name=payload.canonical_name.strip(),
+        brand=payload.brand.strip() if payload.brand and payload.brand.strip() else None,
+        rubro_id=payload.rubro_id,
+        category_id=payload.category_id,
+        subcategory_id=payload.subcategory_id,
+        presentation=(
+            payload.presentation.strip()
+            if payload.presentation and payload.presentation.strip()
+            else None
+        ),
+        image_url=payload.image_url.strip() if payload.image_url else None,
+        source=payload.source or "manual_verified",
+        is_verified=payload.is_verified,
+    )
+    db.add(prod)
+    await db.commit()
+
+    loaded = (
+        await db.execute(
+            select(GlobalCatalogProduct)
+            .options(
+                selectinload(GlobalCatalogProduct.rubro),
+                selectinload(GlobalCatalogProduct.category),
+                selectinload(GlobalCatalogProduct.subcategory),
+            )
+            .where(GlobalCatalogProduct.id == prod.id)
+        )
+    ).scalar_one()
+    return _serialize_global_product(loaded)
+
+
+@router.patch("/admin/global-products/{product_id}", response_model=GlobalProductOut)
+async def admin_update_global_product(
+    product_id: UUID,
+    payload: GlobalProductUpdateIn,
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> GlobalProductOut:
+    """Edita un artículo del catálogo global (nombre, marca, taxonomía o verificación)."""
+    prod = (
+        await db.execute(
+            select(GlobalCatalogProduct).where(GlobalCatalogProduct.id == product_id)
+        )
+    ).scalar_one_or_none()
+    if prod is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artículo no encontrado.")
+
+    data = payload.model_dump(exclude_unset=True)
+    for field, val in data.items():
+        if isinstance(val, str):
+            val = val.strip() or None
+        setattr(prod, field, val)
+
+    await db.commit()
+    loaded = (
+        await db.execute(
+            select(GlobalCatalogProduct)
+            .options(
+                selectinload(GlobalCatalogProduct.rubro),
+                selectinload(GlobalCatalogProduct.category),
+                selectinload(GlobalCatalogProduct.subcategory),
+            )
+            .where(GlobalCatalogProduct.id == prod.id)
+        )
+    ).scalar_one()
+    return _serialize_global_product(loaded)
+
+
+@router.delete(
+    "/admin/global-products/{product_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def admin_delete_global_product(
+    product_id: UUID,
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    prod = (
+        await db.execute(
+            select(GlobalCatalogProduct).where(GlobalCatalogProduct.id == product_id)
+        )
+    ).scalar_one_or_none()
+    if prod is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artículo no encontrado.")
+    await db.delete(prod)
+    await db.commit()
+
+
+@router.get("/admin/brands", response_model=list[BrandSummaryOut])
+async def admin_list_brands(
+    q: str | None = Query(default=None),
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> list[BrandSummaryOut]:
+    """Listado consolidado de marcas en global_catalog_products con conteo de artículos."""
+    stmt = (
+        select(
+            GlobalCatalogProduct.brand,
+            func.count(GlobalCatalogProduct.id).label("cnt"),
+            func.count(GlobalCatalogProduct.id)
+            .filter(GlobalCatalogProduct.is_verified.is_(True))
+            .label("ver_cnt"),
+        )
+        .where(GlobalCatalogProduct.brand.is_not(None), GlobalCatalogProduct.brand != "")
+        .group_by(GlobalCatalogProduct.brand)
+        .order_by(func.count(GlobalCatalogProduct.id).desc(), GlobalCatalogProduct.brand.asc())
+    )
+    if q and q.strip():
+        stmt = stmt.where(GlobalCatalogProduct.brand.ilike(f"%{q.strip()}%"))
+
+    rows = (await db.execute(stmt)).all()
+    return [
+        BrandSummaryOut(
+            brand=str(r.brand),
+            products_count=int(r.cnt),
+            verified_count=int(r.ver_cnt or 0),
+        )
+        for r in rows
+    ]
+
+
+@router.post("/admin/brands/rename", response_model=BrandRenameOut)
+async def admin_rename_brand(
+    payload: BrandRenameIn,
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> BrandRenameOut:
+    """Renombra o unifica una marca en todos los artículos del catálogo global."""
+    old_b = payload.old_brand.strip()
+    new_b = payload.new_brand.strip()
+    if not old_b or not new_b:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Debés indicar marca origen y marca destino.",
+        )
+    res = await db.execute(
+        update(GlobalCatalogProduct)
+        .where(func.lower(GlobalCatalogProduct.brand) == old_b.lower())
+        .values(brand=new_b)
+    )
+    await db.commit()
+    return BrandRenameOut(
+        updated_count=int(res.rowcount or 0),
+        old_brand=old_b,
+        new_brand=new_b,
+    )
+
+
+@router.post(
+    "/admin/taxonomy/rubros",
+    response_model=TaxonomyRubroOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def admin_create_taxonomy_rubro(
+    payload: TaxonomyRubroCreateIn,
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> TaxonomyRubroOut:
+    slug = _slugify(payload.name)
+    exists = (
+        await db.execute(select(CatalogRubro.id).where(CatalogRubro.slug == slug))
+    ).scalar_one_or_none()
+    if exists:
+        raise HTTPException(status_code=409, detail="Ya existe un rubro con ese nombre.")
+    obj = CatalogRubro(
+        slug=slug,
+        name=payload.name.strip(),
+        icon=payload.icon.strip() if payload.icon else None,
+        sort_order=payload.sort_order,
+        is_active=True,
+    )
+    db.add(obj)
+    await db.commit()
+    await db.refresh(obj)
+    await _invalidate_taxonomy_cache()
+    return TaxonomyRubroOut(
+        id=obj.id,
+        slug=obj.slug,
+        name=obj.name,
+        icon=obj.icon,
+        sort_order=obj.sort_order,
+        is_active=obj.is_active,
+        categories=[],
+    )
+
+
+@router.patch("/admin/taxonomy/rubros/{rubro_id}", response_model=TaxonomyRubroOut)
+async def admin_update_taxonomy_rubro(
+    rubro_id: UUID,
+    payload: TaxonomyRubroUpdateIn,
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> TaxonomyRubroOut:
+    obj = (
+        await db.execute(select(CatalogRubro).where(CatalogRubro.id == rubro_id))
+    ).scalar_one_or_none()
+    if obj is None:
+        raise HTTPException(status_code=404, detail="Rubro no encontrado.")
+    for field, val in payload.model_dump(exclude_unset=True).items():
+        if field == "name" and val:
+            obj.name = val.strip()
+            obj.slug = _slugify(val)
+        else:
+            setattr(obj, field, val)
+    await db.commit()
+    await db.refresh(obj)
+    await _invalidate_taxonomy_cache()
+    return TaxonomyRubroOut(
+        id=obj.id,
+        slug=obj.slug,
+        name=obj.name,
+        icon=obj.icon,
+        sort_order=obj.sort_order,
+        is_active=obj.is_active,
+        categories=[],
+    )
+
+
+@router.post(
+    "/admin/taxonomy/categories",
+    response_model=TaxonomyCategoryOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def admin_create_taxonomy_category(
+    payload: TaxonomyCategoryCreateIn,
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> TaxonomyCategoryOut:
+    rubro = (
+        await db.execute(select(CatalogRubro).where(CatalogRubro.id == payload.rubro_id))
+    ).scalar_one_or_none()
+    if rubro is None:
+        raise HTTPException(status_code=404, detail="Rubro padre no encontrado.")
+    slug = _slugify(f"{rubro.slug}-{payload.name}")
+    exists = (
+        await db.execute(select(CatalogCategory.id).where(CatalogCategory.slug == slug))
+    ).scalar_one_or_none()
+    if exists:
+        raise HTTPException(status_code=409, detail="Ya existe esa categoría en el rubro.")
+    obj = CatalogCategory(
+        rubro_id=rubro.id,
+        slug=slug,
+        name=payload.name.strip(),
+        sort_order=payload.sort_order,
+    )
+    db.add(obj)
+    await db.commit()
+    await db.refresh(obj)
+    await _invalidate_taxonomy_cache()
+    return TaxonomyCategoryOut(
+        id=obj.id,
+        slug=obj.slug,
+        name=obj.name,
+        sort_order=obj.sort_order,
+        subcategories=[],
+    )
+
+
+@router.post(
+    "/admin/taxonomy/subcategories",
+    response_model=TaxonomySubcategoryOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def admin_create_taxonomy_subcategory(
+    payload: TaxonomySubcategoryCreateIn,
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> TaxonomySubcategoryOut:
+    cat = (
+        await db.execute(select(CatalogCategory).where(CatalogCategory.id == payload.category_id))
+    ).scalar_one_or_none()
+    if cat is None:
+        raise HTTPException(status_code=404, detail="Categoría padre no encontrada.")
+    slug = _slugify(f"{cat.slug}-{payload.name}")
+    exists = (
+        await db.execute(select(CatalogSubcategory.id).where(CatalogSubcategory.slug == slug))
+    ).scalar_one_or_none()
+    if exists:
+        raise HTTPException(status_code=409, detail="Ya existe ese subrubro en la categoría.")
+    obj = CatalogSubcategory(
+        category_id=cat.id,
+        slug=slug,
+        name=payload.name.strip(),
+        sort_order=payload.sort_order,
+    )
+    db.add(obj)
+    await db.commit()
+    await db.refresh(obj)
+    await _invalidate_taxonomy_cache()
+    return TaxonomySubcategoryOut(
+        id=obj.id,
+        slug=obj.slug,
+        name=obj.name,
+        sort_order=obj.sort_order,
+    )
+
+
+@router.delete(
+    "/admin/taxonomy/subcategories/{subcategory_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def admin_delete_taxonomy_subcategory(
+    subcategory_id: UUID,
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    obj = (
+        await db.execute(
+            select(CatalogSubcategory).where(CatalogSubcategory.id == subcategory_id)
+        )
+    ).scalar_one_or_none()
+    if obj is None:
+        raise HTTPException(status_code=404, detail="Subrubro no encontrado.")
+    await db.delete(obj)
+    await db.commit()
+    await _invalidate_taxonomy_cache()

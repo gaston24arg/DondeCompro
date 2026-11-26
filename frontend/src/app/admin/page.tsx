@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Store,
   Users,
+  Wrench,
   X,
 } from "lucide-react";
 
@@ -25,6 +26,7 @@ const AdminMerchantsMap = dynamic(() => import("@/components/AdminMerchantsMap")
   ),
 });
 import ConfirmDialog from "@/components/ConfirmDialog";
+import MaintenanceTab from "@/components/admin/MaintenanceTab";
 import { useToast } from "@/components/ToastProvider";
 import { apiFetch, formatARS, getToken } from "@/lib/api";
 import type {
@@ -40,7 +42,14 @@ import type {
   UserProfile,
 } from "@/lib/types";
 
-type AdminTab = "merchants" | "map" | "consumers" | "memberships" | "payout" | "catalog";
+type AdminTab =
+  | "merchants"
+  | "map"
+  | "consumers"
+  | "memberships"
+  | "payout"
+  | "catalog"
+  | "maintenance";
 
 export default function AdminGlobalPage() {
   const { toastSuccess, toastError } = useToast();
@@ -443,6 +452,7 @@ export default function AdminGlobalPage() {
                 icon: Landmark,
               },
               { id: "catalog", label: "Catálogos Maestros", badge: pendingProducts.length + pendingServices.length, icon: Package },
+              { id: "maintenance", label: "Mantenimiento", badge: 0, icon: Wrench },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -1359,6 +1369,10 @@ export default function AdminGlobalPage() {
           </div>
         </div>
       )}
+
+      {/* ===================== TAB 7: MANTENIMIENTO (ARTÍCULOS, MARCAS, RUBROS Y SUBRUBROS) ===================== */}
+      {tab === "maintenance" && <MaintenanceTab />}
+
       <ConfirmDialog
         open={Boolean(confirmDeactivate)}
         title="Dar de baja comercio"
