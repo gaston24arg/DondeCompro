@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.modules.catalog.global_models import CatalogRubro
 from app.modules.catalog.models import Category, MasterProduct, MasterService, Rubro
 from app.modules.catalog.schemas import (
     CategoryCreate,
@@ -36,6 +37,31 @@ def serialize_master_service(s: MasterService) -> MasterServiceOut:
 
 # --- Rubros ---
 async def list_rubros(db: AsyncSession, only_active: bool = True) -> list[Rubro]:
+    """Lista los rubros comerciales sincronizando automáticamente los de catalog_rubros."""
+    cat_rubros = (
+        await db.execute(select(CatalogRubro).where(CatalogRubro.is_active.is_(True)))
+    ).scalars().all()
+    if cat_rubros:
+        existing_rows = (await db.execute(select(Rubro.slug, Rubro.name))).all()
+        existing_slugs = {r[0] for r in existing_rows}
+        existing_names = {r[1].strip().lower() for r in existing_rows}
+        added = False
+        for cr in cat_rubros:
+            if cr.slug not in existing_slugs and cr.name.strip().lower() not in existing_names:
+                db.add(
+                    Rubro(
+                        name=cr.name.strip(),
+                        slug=cr.slug,
+                        description=f"Rubro sincronizado desde taxonomía global ({cr.name})",
+                        is_active=True,
+                    )
+                )
+                existing_slugs.add(cr.slug)
+                existing_names.add(cr.name.strip().lower())
+                added = True
+        if added:
+            await db.commit()
+
     stmt = select(Rubro)
     if only_active:
         stmt = stmt.where(Rubro.is_active.is_(True))

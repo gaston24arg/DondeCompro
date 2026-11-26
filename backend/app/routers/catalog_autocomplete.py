@@ -44,7 +44,7 @@ from app.modules.catalog.global_models import (
     CatalogSubcategory,
     GlobalCatalogProduct,
 )
-from app.modules.catalog.models import MasterProduct
+from app.modules.catalog.models import MasterProduct, Rubro
 from app.modules.inventory.models import MerchantProduct
 from app.modules.merchants.models import Merchant
 
@@ -632,6 +632,19 @@ async def admin_create_taxonomy_rubro(
         is_active=True,
     )
     db.add(obj)
+    # Sincronizar también en la tabla `rubros` usada por los comercios
+    dup_rubro = (
+        await db.execute(select(Rubro.id).where(Rubro.slug == slug))
+    ).scalar_one_or_none()
+    if dup_rubro is None:
+        db.add(
+            Rubro(
+                slug=slug,
+                name=payload.name.strip(),
+                description=f"Rubro creado desde Mantenimiento ({payload.name.strip()})",
+                is_active=True,
+            )
+        )
     await db.commit()
     await db.refresh(obj)
     await _invalidate_taxonomy_cache()

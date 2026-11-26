@@ -159,10 +159,16 @@ export default function ConfigMembershipTab({
     }
   };
 
+  const normalizeSearch = (txt: string) =>
+    txt
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+
   const availableRubros = allRubros.filter(
     (r) =>
       !selectedRubroIds.includes(r.id) &&
-      r.name.toLowerCase().includes(rubroSearch.trim().toLowerCase())
+      normalizeSearch(r.name).includes(normalizeSearch(rubroSearch.trim()))
   );
 
   return (
