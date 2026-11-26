@@ -13,6 +13,8 @@ from app.modules.geo.schemas import (
     GeocodeRequest,
     GeocodeResponse,
     GeoQuotaStatusOut,
+    RouteRequest,
+    RouteResponse,
 )
 
 router = APIRouter(prefix="/geo", tags=["Geolocalización y Caché"])
@@ -33,6 +35,13 @@ async def geocode_address(
 async def compute_distance(payload: DistanceRequest) -> DistanceResponse:
     """Calcula distancia exacta entre dos puntos con Haversine en el servidor (sin API externa)."""
     return service.haversine_distance(payload.lat1, payload.lon1, payload.lat2, payload.lon2)
+
+
+@router.post("/route", response_model=RouteResponse)
+async def compute_route(request: Request, payload: RouteRequest) -> RouteResponse:
+    """Calcula ruta real por calles (caminando o en auto respetando sentidos de circulación)."""
+    await enforce_rate_limit(request, scope="geo_route", max_requests=60, window_seconds=60)
+    return await service.compute_street_route(payload)
 
 
 @router.get("/quota-status", response_model=GeoQuotaStatusOut)

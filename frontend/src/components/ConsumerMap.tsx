@@ -2,13 +2,24 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
-import { Crosshair, Navigation, Radio } from "lucide-react";
+import { Car, Crosshair, Footprints, Loader2, Navigation, Radio } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import type { ConsumerMerchantMatch } from "@/lib/types";
 
 export interface LiveGpsPosition {
   lat: number;
   lon: number;
   accuracy: number;
+}
+
+type TravelMode = "walking" | "driving";
+
+interface StreetRouteData {
+  mode: TravelMode;
+  source: "OSRM_DE" | "OSRM_PUBLIC" | "FALLBACK_DIRECT";
+  distance_meters: number;
+  duration_seconds: number;
+  coordinates: [number, number][];
 }
 
 interface ConsumerMapProps {
@@ -51,10 +62,22 @@ export default function ConsumerMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const merchantsLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const userMarkerRef = useRef<L.Marker | null>(null);
   const accuracyCircleRef = useRef<L.Circle | null>(null);
-  const routeLineRef = useRef<L.Polyline | null>(null);
+
   const [followCamera, setFollowCamera] = useState(true);
+  const [travelMode, setTravelMode] = useState<TravelMode>("walking");
+  const [routeData, setRouteData] = useState<StreetRouteData | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+
+  // Evita recalcular la ruta en cada metro; solo recalcula al moverse >= 25 m o cambiar destino/modo
+  const lastRoutedKeyRef = useRef<{
+    merchantId: string;
+    mode: TravelMode;
+    lat: number;
+    lon: number;
+  } | null>(null);
 
   const effectiveLat = livePosition ? livePosition.lat : centerLat;
   const effectiveLon = livePosition ? livePosition.lon : centerLon;
@@ -64,8 +87,8 @@ export default function ConsumerMap({
     [merchants, selectedMerchantId]
   );
 
-  // Distancia en vivo al local seleccionado (se actualiza a medida que el usuario camina)
-  const liveDistToSelected = useMemo(() => {
+  // Distancia directa en tiempo real para detectar llegada (<= 40 m)
+  const directDistToSelected = useMemo(() => {
     if (!selectedMerchant) return null;
     return haversineMeters(
       effectiveLat,
@@ -125,26 +148,26 @@ export default function ConsumerMap({
       )
       .addTo(map);
 
-    // Si el usuario arrastra el mapa manualmente, pausamos el auto-centrado para no pelearle la cámara
     map.on("dragstart", () => {
       setFollowCamera(false);
     });
 
     mapRef.current = map;
     merchantsLayerRef.current = L.layerGroup().addTo(map);
+    routeLayerRef.current = L.layerGroup().addTo(map);
 
     return () => {
       map.remove();
       mapRef.current = null;
       merchantsLayerRef.current = null;
+      routeLayerRef.current = null;
       userMarkerRef.current = null;
       accuracyCircleRef.current = null;
-      routeLineRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 2. Capa de comercios y radio de búsqueda (se actualiza cuando cambian resultados/selección)
+  // 2. Capa de comercios y radio de búsqueda
   useEffect(() => {
     const map = mapRef.current;
     const group = merchantsLayerRef.current;
@@ -204,23 +227,7 @@ export default function ConsumerMap({
       boundsPoints.push([m.latitude, m.longitude]);
     });
 
-    // Ajuste de cámara solo cuando cambia la selección o llegan nuevos resultados (sin interrumpir GPS en vivo)
-    if (selectedMerchant) {
-      if (isTrackingLive && livePosition) {
-        // Encuadrar al usuario en vivo y al local seleccionado juntos
-        map.fitBounds(
-          L.latLngBounds([
-            [livePosition.lat, livePosition.lon],
-            [selectedMerchant.latitude, selectedMerchant.longitude],
-          ]),
-          { padding: [65, 65], maxZoom: 17 }
-        );
-      } else {
-        map.flyTo([selectedMerchant.latitude, selectedMerchant.longitude], Math.max(map.getZoom(), 15), {
-          duration: 0.45,
-        });
-      }
-    } else if (!isTrackingLive) {
+    if (!selectedMerchant && !isTrackingLive) {
       if (boundsPoints.length > 1) {
         map.fitBounds(L.latLngBounds(boundsPoints), { padding: [50, 50], maxZoom: 15 });
       } else {
@@ -230,7 +237,107 @@ export default function ConsumerMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [centerLat, centerLon, radiusMeters, merchants, selectedMerchantId, onSelectMerchant]);
 
-  // 3. Capa del usuario en tiempo real (se mueve suavemente sin redibujar el resto del mapa)
+  // 3. Solicitar ruta real por calles (respetando sentidos de circulación en modo auto)
+  useEffect(() => {
+    if (!selectedMerchant) {
+      setRouteData(null);
+      lastRoutedKeyRef.current = null;
+      return;
+    }
+
+    const prev = lastRoutedKeyRef.current;
+    const sameMerchantAndMode =
+      prev !== null &&
+      prev.merchantId === selectedMerchant.merchant_id &&
+      prev.mode === travelMode;
+    const movedSinceRoute = prev
+      ? haversineMeters(prev.lat, prev.lon, effectiveLat, effectiveLon)
+      : Number.POSITIVE_INFINITY;
+
+    if (sameMerchantAndMode && movedSinceRoute < 25) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setRouteLoading(true);
+      try {
+        const res = await apiFetch<StreetRouteData>("/geo/route", {
+          method: "POST",
+          auth: false,
+          merchantId: null,
+          body: JSON.stringify({
+            origin_lat: effectiveLat,
+            origin_lon: effectiveLon,
+            dest_lat: selectedMerchant.latitude,
+            dest_lon: selectedMerchant.longitude,
+            mode: travelMode,
+          }),
+        });
+        if (!cancelled) {
+          setRouteData(res);
+          lastRoutedKeyRef.current = {
+            merchantId: selectedMerchant.merchant_id,
+            mode: travelMode,
+            lat: effectiveLat,
+            lon: effectiveLon,
+          };
+          // Encuadrar la ruta completa al seleccionar el local o cambiar el modo de viaje
+          const map = mapRef.current;
+          if (map && !sameMerchantAndMode && res.coordinates.length >= 2) {
+            map.fitBounds(L.latLngBounds(res.coordinates), {
+              paddingTopLeft: [50, 90],
+              paddingBottomRight: [50, 70],
+              maxZoom: 17,
+            });
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setRouteData(null);
+        }
+      } finally {
+        if (!cancelled) setRouteLoading(false);
+      }
+    }, sameMerchantAndMode ? 500 : 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [selectedMerchant, travelMode, effectiveLat, effectiveLon]);
+
+  // 4. Dibujar la ruta real por calles en su propia capa
+  useEffect(() => {
+    const group = routeLayerRef.current;
+    if (!group) return;
+    group.clearLayers();
+
+    if (!routeData || routeData.coordinates.length < 2) return;
+
+    const isDriving = routeData.mode === "driving";
+
+    // Halo blanco exterior para máximo contraste sobre Argenmap y OSM
+    L.polyline(routeData.coordinates, {
+      color: "#FFFFFF",
+      weight: 8,
+      opacity: 0.9,
+      lineJoin: "round",
+      lineCap: "round",
+    }).addTo(group);
+
+    // Línea principal: sólida Azul Vegeta para Auto (respeta sentido de calles), punteada Naranja para Caminando
+    L.polyline(routeData.coordinates, {
+      color: isDriving ? "#072083" : "#F85B1A",
+      weight: 4.5,
+      opacity: 0.95,
+      dashArray: isDriving ? undefined : "8 8",
+      lineJoin: "round",
+      lineCap: "round",
+    }).addTo(group);
+  }, [routeData]);
+
+  // 5. Capa del usuario en tiempo real (se mueve suavemente sin redibujar el resto del mapa)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -282,7 +389,6 @@ export default function ConsumerMap({
       );
     }
 
-    // Círculo de precisión GPS (solo en modo en vivo)
     if (isTrackingLive && livePosition) {
       const accRadius = Math.max(8, Math.min(livePosition.accuracy, 120));
       if (!accuracyCircleRef.current) {
@@ -306,36 +412,7 @@ export default function ConsumerMap({
       accuracyCircleRef.current.remove();
       accuracyCircleRef.current = null;
     }
-
-    // Línea guía hacia el comercio seleccionado cuando el seguimiento GPS está activo
-    if (isTrackingLive && livePosition && selectedMerchant) {
-      const latlngs: L.LatLngExpression[] = [
-        [livePosition.lat, livePosition.lon],
-        [selectedMerchant.latitude, selectedMerchant.longitude],
-      ];
-      if (!routeLineRef.current) {
-        routeLineRef.current = L.polyline(latlngs, {
-          color: "#F85B1A",
-          weight: 3.5,
-          opacity: 0.85,
-          dashArray: "8 8",
-        }).addTo(map);
-      } else {
-        routeLineRef.current.setLatLngs(latlngs);
-      }
-    } else if (routeLineRef.current) {
-      routeLineRef.current.remove();
-      routeLineRef.current = null;
-    }
-  }, [
-    effectiveLat,
-    effectiveLon,
-    isTrackingLive,
-    livePosition,
-    selectedMerchant,
-    followCamera,
-    onMoveUserLocation,
-  ]);
+  }, [effectiveLat, effectiveLon, isTrackingLive, livePosition, followCamera, onMoveUserLocation]);
 
   const handleRecenter = () => {
     const map = mapRef.current;
@@ -344,29 +421,69 @@ export default function ConsumerMap({
     map.flyTo([effectiveLat, effectiveLon], Math.max(map.getZoom(), 16), { duration: 0.45 });
   };
 
+  const displayMeters = routeData?.distance_meters ?? directDistToSelected ?? 0;
+  const displayMinutes = routeData
+    ? Math.max(1, Math.round(routeData.duration_seconds / 60))
+    : Math.max(1, Math.round(displayMeters / (travelMode === "driving" ? 450 : 80)));
+
   return (
     <div className="relative w-full h-full min-h-[420px] rounded-2xl overflow-hidden border border-slate-200 shadow-sm">
       <div ref={containerRef} className="w-full h-full min-h-[420px] z-0" />
 
-      {/* Banner superior en vivo cuando el usuario se dirige a un local seleccionado */}
-      {isTrackingLive && selectedMerchant && liveDistToSelected !== null && (
+      {/* Panel superior de ruta sugerida por calles (Caminando / En auto) */}
+      {selectedMerchant && (
         <div className="absolute top-3 left-12 right-14 z-[450] pointer-events-none flex justify-center">
-          <div className="pointer-events-auto bg-[#072083]/95 text-white px-3.5 py-2 rounded-xl shadow-lg border border-white/15 flex items-center gap-2.5 text-xs max-w-full">
-            <Navigation className="w-4 h-4 text-[#F5B700] shrink-0" />
-            <div className="truncate">
-              <span className="font-bold">{selectedMerchant.business_name}</span>
-              <span className="mx-1.5 text-blue-300">·</span>
-              {liveDistToSelected <= 40 ? (
-                <span className="font-extrabold text-emerald-300">¡Llegaste al local!</span>
+          <div className="pointer-events-auto bg-[#072083]/95 backdrop-blur-xs text-white px-3 py-2 rounded-xl shadow-lg border border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs max-w-full">
+            <div className="flex items-center gap-2 min-w-0">
+              {routeLoading ? (
+                <Loader2 className="w-4 h-4 text-[#F5B700] animate-spin shrink-0" />
               ) : (
-                <span className="font-semibold text-[#F5B700]">
-                  A{" "}
-                  {liveDistToSelected < 1000
-                    ? `${liveDistToSelected} m`
-                    : `${(liveDistToSelected / 1000).toFixed(2)} km`}{" "}
-                  (~{Math.max(1, Math.round(liveDistToSelected / 80))} min a pie)
-                </span>
+                <Navigation className="w-4 h-4 text-[#F5B700] shrink-0" />
               )}
+              <div className="truncate">
+                <span className="font-bold">{selectedMerchant.business_name}</span>
+                <span className="mx-1.5 text-blue-300">·</span>
+                {directDistToSelected !== null && directDistToSelected <= 40 ? (
+                  <span className="font-extrabold text-emerald-300">¡Llegaste al local!</span>
+                ) : (
+                  <span className="font-semibold text-[#F5B700]">
+                    {displayMeters < 1000
+                      ? `${displayMeters} m`
+                      : `${(displayMeters / 1000).toFixed(2)} km`}{" "}
+                    · ~{displayMinutes} min {travelMode === "driving" ? "en auto" : "a pie"}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Selector Caminando / En auto */}
+            <div className="flex items-center gap-1 bg-white/10 p-0.5 rounded-lg">
+              <button
+                type="button"
+                onClick={() => setTravelMode("walking")}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                  travelMode === "walking"
+                    ? "bg-[#F85B1A] text-white shadow-xs"
+                    : "text-blue-100 hover:bg-white/10"
+                }`}
+                title="Recorrido a pie por calles y veredas"
+              >
+                <Footprints className="w-3.5 h-3.5" />
+                Caminando
+              </button>
+              <button
+                type="button"
+                onClick={() => setTravelMode("driving")}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                  travelMode === "driving"
+                    ? "bg-[#F5B700] text-slate-900 shadow-xs"
+                    : "text-blue-100 hover:bg-white/10"
+                }`}
+                title="Recorrido en auto respetando sentidos de circulación"
+              >
+                <Car className="w-3.5 h-3.5" />
+                Auto
+              </button>
             </div>
           </div>
         </div>

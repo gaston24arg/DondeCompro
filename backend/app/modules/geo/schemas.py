@@ -64,3 +64,19 @@ class AdminDemandSummaryOut(BaseModel):
     total_searches_30d: int
     top_terms: list[DemandTermOut]
     unmet_terms: list[DemandTermOut]
+
+
+class RouteRequest(BaseModel):
+    origin_lat: float = Field(ge=-90, le=90)
+    origin_lon: float = Field(ge=-180, le=180)
+    dest_lat: float = Field(ge=-90, le=90)
+    dest_lon: float = Field(ge=-180, le=180)
+    mode: Literal["walking", "driving"] = "walking"
+
+
+class RouteResponse(BaseModel):
+    mode: Literal["walking", "driving"]
+    source: Literal["OSRM_DE", "OSRM_PUBLIC", "FALLBACK_DIRECT"]
+    distance_meters: int
+    duration_seconds: int
+    coordinates: list[list[float]]

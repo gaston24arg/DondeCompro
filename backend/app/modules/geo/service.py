@@ -6,6 +6,7 @@
 Además resuelve distancias con fórmula Haversine local sin red.
 """
 
+import json
 import math
 import re
 import unicodedata
@@ -27,6 +28,8 @@ from app.modules.geo.schemas import (
     GeocodeRequest,
     GeocodeResponse,
     GeoQuotaStatusOut,
+    RouteRequest,
+    RouteResponse,
 )
 
 KNOWN_CP_META: dict[str, dict[str, str]] = {
@@ -439,4 +442,107 @@ async def get_admin_demand_summary(db: AsyncSession) -> AdminDemandSummaryOut:
         total_searches_30d=total_30d,
         top_terms=top_terms,
         unmet_terms=unmet_terms,
+    )
+
+
+async def compute_street_route(payload: RouteRequest) -> RouteResponse:
+    """Calcula la ruta real siguiendo calles (OSRM OpenStreetMap).
+    - mode='driving': respeta sentidos de circulación (one-way) y rotondas.
+    - mode='walking': recorre calles y veredas/peatonales sin restricción de mano vehicular.
+    """
+    cache_key = (
+        f"geo:route:{payload.mode}:"
+        f"{payload.origin_lat:.4f},{payload.origin_lon:.4f}:"
+        f"{payload.dest_lat:.4f},{payload.dest_lon:.4f}"
+    )
+    try:
+        redis = _get_redis()
+        cached_raw = await redis.get(cache_key)
+        if cached_raw:
+            return RouteResponse(**json.loads(cached_raw))
+    except Exception:
+        pass
+
+    coords_str = (
+        f"{payload.origin_lon},{payload.origin_lat};"
+        f"{payload.dest_lon},{payload.dest_lat}"
+    )
+
+    if payload.mode == "driving":
+        providers: list[tuple[str, str]] = [
+            (
+                "OSRM_DE",
+                f"https://routing.openstreetmap.de/routed-car/route/v1/driving/{coords_str}",
+            ),
+            (
+                "OSRM_PUBLIC",
+                f"https://router.project-osrm.org/route/v1/driving/{coords_str}",
+            ),
+        ]
+    else:
+        providers = [
+            (
+                "OSRM_DE",
+                f"https://routing.openstreetmap.de/routed-foot/route/v1/foot/{coords_str}",
+            ),
+            (
+                "OSRM_PUBLIC",
+                f"https://router.project-osrm.org/route/v1/foot/{coords_str}",
+            ),
+        ]
+
+    params = {"overview": "full", "geometries": "geojson"}
+    headers = {"User-Agent": "DondeCompro/1.0 (https://dondecompro.app)"}
+
+    async with httpx.AsyncClient(timeout=7.0, headers=headers) as client:
+        for source_name, url in providers:
+            try:
+                resp = await client.get(url, params=params)
+                if resp.status_code != 200:
+                    continue
+                data = resp.json()
+                routes = data.get("routes") or []
+                if not routes:
+                    continue
+                best = routes[0]
+                geom = best.get("geometry") or {}
+                raw_coords = geom.get("coordinates") or []
+                if len(raw_coords) < 2:
+                    continue
+
+                # GeoJSON usa [lon, lat]; Leaflet usa [lat, lon]
+                latlon_coords = [[float(pt[1]), float(pt[0])] for pt in raw_coords]
+                dist_m = int(round(float(best.get("distance") or 0)))
+                dur_s = int(round(float(best.get("duration") or 0)))
+
+                result = RouteResponse(
+                    mode=payload.mode,
+                    source=source_name,  # type: ignore[arg-type]
+                    distance_meters=dist_m,
+                    duration_seconds=dur_s,
+                    coordinates=latlon_coords,
+                )
+                try:
+                    redis = _get_redis()
+                    await redis.set(cache_key, result.model_dump_json(), ex=300)
+                except Exception:
+                    pass
+                return result
+            except Exception:
+                continue
+
+    # Respaldo de emergencia si ambos motores externos no responden
+    direct = haversine_distance(
+        payload.origin_lat, payload.origin_lon, payload.dest_lat, payload.dest_lon
+    )
+    speed_mps = 8.3 if payload.mode == "driving" else 1.35
+    return RouteResponse(
+        mode=payload.mode,
+        source="FALLBACK_DIRECT",
+        distance_meters=direct.distance_meters,
+        duration_seconds=max(30, int(round(direct.distance_meters / speed_mps))),
+        coordinates=[
+            [payload.origin_lat, payload.origin_lon],
+            [payload.dest_lat, payload.dest_lon],
+        ],
     )
