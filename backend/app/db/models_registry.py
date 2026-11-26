@@ -2,7 +2,7 @@
 
 from app.modules.auth.models import EmailVerificationCode, MerchantUser, User
 from app.modules.catalog.models import Category, MasterProduct, MasterService, Rubro
-from app.modules.geo.models import GeocodingCache
+from app.modules.geo.models import GeocodingCache, SearchDemandLog
 from app.modules.inventory.models import (
     MerchantProduct,
     MerchantService,
@@ -53,4 +53,5 @@ __all__ = [
     "SubscriptionPlan",
     "MerchantSubscription",
     "GeocodingCache",
+    "SearchDemandLog",
 ]

@@ -9,6 +9,8 @@ from app.core.dependencies import MerchantContext, require_pos_mode
 from app.modules.sales import service
 from app.modules.sales.schemas import (
     EarningsOverviewOut,
+    LocalDemandOut,
+    MerchantAnalyticsOut,
     SaleCreateRequest,
     SaleOut,
     SalePaymentIn,
@@ -61,6 +63,24 @@ async def earnings_overview(
 ) -> EarningsOverviewOut:
     """Panel rápido de ganancias del día y del mes (respeta permisos del Supervisor)."""
     return await service.get_earnings_overview(db, ctx)
+
+
+@router.get("/analytics", response_model=MerchantAnalyticsOut)
+async def merchant_analytics(
+    ctx: MerchantContext = Depends(require_pos_mode),
+    db: AsyncSession = Depends(get_db),
+) -> MerchantAnalyticsOut:
+    """Estadísticas de 30 días, gráficos, top productos, vendedores y alertas inteligentes."""
+    return await service.get_merchant_analytics(db, ctx)
+
+
+@router.get("/local-demand", response_model=LocalDemandOut)
+async def merchant_local_demand(
+    ctx: MerchantContext = Depends(require_pos_mode),
+    db: AsyncSession = Depends(get_db),
+) -> LocalDemandOut:
+    """Radar de demanda insatisfecha: qué buscan los vecinos en un radio de 5 km."""
+    return await service.get_merchant_local_demand(db, ctx)
 
 
 @router.get("/{sale_id}", response_model=SaleOut)

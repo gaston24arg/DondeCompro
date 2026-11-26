@@ -68,6 +68,11 @@ export default function AdminGlobalPage() {
     cache_entries: number;
     cache_total_hits: number;
   } | null>(null);
+  const [demandSummary, setDemandSummary] = useState<{
+    total_searches_30d: number;
+    top_terms: { term: string; searches_count: number; zero_result_searches: number }[];
+    unmet_terms: { term: string; searches_count: number; zero_result_searches: number }[];
+  } | null>(null);
   const [memberships, setMemberships] = useState<MembresiaItem[]>([]);
   const [pricing, setPricing] = useState<MembershipPricing | null>(null);
   const [monthlyInput, setMonthlyInput] = useState("");
@@ -128,6 +133,7 @@ export default function AdminGlobalPage() {
         pendP,
         pendS,
         geoQ,
+        demSum,
       ] = await Promise.all([
         apiFetch<AdminMerchantSummary[]>("/admin/merchants", { merchantId: null }),
         apiFetch<AdminConsumer[]>("/admin/consumers", { merchantId: null }),
@@ -150,11 +156,17 @@ export default function AdminGlobalPage() {
           cache_entries: number;
           cache_total_hits: number;
         }>("/geo/quota-status", { merchantId: null }).catch(() => null),
+        apiFetch<{
+          total_searches_30d: number;
+          top_terms: { term: string; searches_count: number; zero_result_searches: number }[];
+          unmet_terms: { term: string; searches_count: number; zero_result_searches: number }[];
+        }>("/geo/admin/demand-summary", { merchantId: null }).catch(() => null),
       ]);
 
       setMerchants(mList);
       setConsumers(cList);
       setGeoQuota(geoQ);
+      setDemandSummary(demSum);
       setMemberships(memList);
       setPricing(priceCfg);
       setMonthlyInput(String(Number(priceCfg.monthly_price)));
@@ -514,6 +526,38 @@ export default function AdminGlobalPage() {
           </p>
         </div>
       </div>
+
+      {/* Radar Global de Demanda de Vecinos (30 días) */}
+      {demandSummary && demandSummary.top_terms.length > 0 && (
+        <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 shadow-xs space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-extrabold text-xs uppercase text-[var(--color-secondary)]">
+              Radar de Demanda de Vecinos (Últimos 30 días · {demandSummary.total_searches_30d}{" "}
+              búsquedas)
+            </h3>
+            {demandSummary.unmet_terms.length > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-[var(--color-primary)] text-[11px] font-bold">
+                {demandSummary.unmet_terms.length} términos con demanda sin cobertura
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {demandSummary.top_terms.map((t) => (
+              <span
+                key={t.term}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                  t.zero_result_searches > 0
+                    ? "bg-orange-50 text-[var(--color-primary)] border-orange-200"
+                    : "bg-slate-50 text-slate-700 border-slate-200"
+                }`}
+              >
+                {t.term} ({t.searches_count})
+                {t.zero_result_searches > 0 ? ` · ${t.zero_result_searches} sin resultado` : ""}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {msg && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm px-4 py-2.5 rounded-xl">

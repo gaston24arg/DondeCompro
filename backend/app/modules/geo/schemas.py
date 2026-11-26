@@ -51,3 +51,16 @@ class GeoQuotaStatusOut(BaseModel):
     free_fallback_active: bool
     cache_entries: int
     cache_total_hits: int
+
+
+class DemandTermOut(BaseModel):
+    term: str
+    searches_count: int
+    zero_result_searches: int
+    merchant_offers_it: bool | None = None
+
+
+class AdminDemandSummaryOut(BaseModel):
+    total_searches_30d: int
+    top_terms: list[DemandTermOut]
+    unmet_terms: list[DemandTermOut]

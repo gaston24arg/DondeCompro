@@ -1,7 +1,8 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Integer, String
+from geoalchemy2 import Geography
+from sqlalchemy import DateTime, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -20,4 +21,20 @@ class GeocodingCache(UUIDMixin, TimestampMixin, Base):
     hit_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), index=True, nullable=False
+    )
+
+
+class SearchDemandLog(UUIDMixin, Base):
+    """Registro anónimo de búsquedas geolocalizadas para detectar demanda insatisfecha."""
+
+    __tablename__ = "search_demand_logs"
+
+    query_term: Mapped[str] = mapped_column(String(120), nullable=False)
+    norm_term: Mapped[str] = mapped_column(String(120), index=True, nullable=False)
+    location: Mapped[Any] = mapped_column(
+        Geography(geometry_type="POINT", srid=4326), nullable=False
+    )
+    results_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=False, server_default=func.now()
     )

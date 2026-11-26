@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   Clock,
+  Heart,
   LocateFixed,
   MapPin,
   MessageCircle,
@@ -60,6 +61,35 @@ export default function ConsumerHomePage() {
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyWithPrice, setOnlyWithPrice] = useState(false);
   const [minRating4, setMinRating4] = useState(false);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(localStorage.getItem("dc_favorite_merchants") || "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
+  const [recentHistory, setRecentHistory] = useState<string[][]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(localStorage.getItem("dc_search_history") || "[]") as string[][];
+    } catch {
+      return [];
+    }
+  });
+
+  const toggleFavorite = (merchantId: string, bizName: string) => {
+    setFavoriteIds((prev) => {
+      const exists = prev.includes(merchantId);
+      const next = exists ? prev.filter((id) => id !== merchantId) : [...prev, merchantId];
+      if (typeof window !== "undefined") {
+        localStorage.setItem("dc_favorite_merchants", JSON.stringify(next));
+      }
+      toastInfo(exists ? `"${bizName}" quitado de favoritos.` : `"${bizName}" guardado en favoritos.`);
+      return next;
+    });
+  };
 
   // Modal de solicitud de ubicación exacta (GPS o Calle y Altura + CP)
   const [showLocationModal, setShowLocationModal] = useState(false);
@@ -114,6 +144,15 @@ export default function ConsumerHomePage() {
           }),
         });
         setResults(res.results);
+        if (typeof window !== "undefined" && qList.length > 0) {
+          setRecentHistory((prev) => {
+            const key = qList.join("|").toLowerCase();
+            const filtered = prev.filter((h) => h.join("|").toLowerCase() !== key);
+            const next = [qList, ...filtered].slice(0, 4);
+            localStorage.setItem("dc_search_history", JSON.stringify(next));
+            return next;
+          });
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Error al buscar comercios.";
         setError(msg);
@@ -489,9 +528,31 @@ export default function ConsumerHomePage() {
         const visibleResults = results.filter((m) => {
           if (onlyWithPrice && !m.show_prices) return false;
           if (minRating4 && parseFloat(m.rating_avg || "0") < 4) return false;
+          if (onlyFavorites && !favoriteIds.includes(m.merchant_id)) return false;
           return true;
         });
-        const hasQuickFilters = onlyWithPrice || minRating4;
+        const hasQuickFilters = onlyWithPrice || minRating4 || onlyFavorites;
+
+        // Calcular total estimado del combo para comercios con >= 2 ítems con precio visible
+        const comboTotals = new Map<string, number>();
+        let cheapestFullComboId: string | null = null;
+        let cheapestFullComboVal = Number.POSITIVE_INFINITY;
+        for (const m of visibleResults) {
+          if (!m.show_prices) continue;
+          const priced = m.matched_items.filter(
+            (it) => !it.price_on_request && it.visible_price !== null
+          );
+          if (priced.length >= 2) {
+            const sum = priced.reduce((acc, it) => acc + parseFloat(it.visible_price || "0"), 0);
+            if (sum > 0) {
+              comboTotals.set(m.merchant_id, sum);
+              if (m.matched_count === m.total_queries && sum < cheapestFullComboVal) {
+                cheapestFullComboVal = sum;
+                cheapestFullComboId = m.merchant_id;
+              }
+            }
+          }
+        }
 
         return (
           <section className="flex-1 max-w-7xl w-full mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -567,12 +628,24 @@ export default function ConsumerHomePage() {
                   >
                     ★ 4+ reseñas
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setOnlyFavorites((v) => !v)}
+                    className={`px-2.5 py-1 rounded-full font-bold border transition-colors cursor-pointer ${
+                      onlyFavorites
+                        ? "bg-rose-600 text-white border-rose-600"
+                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    ♥ Favoritos ({favoriteIds.length})
+                  </button>
                   {hasQuickFilters && (
                     <button
                       type="button"
                       onClick={() => {
                         setOnlyWithPrice(false);
                         setMinRating4(false);
+                        setOnlyFavorites(false);
                       }}
                       className="px-2 py-1 rounded-full font-semibold text-red-600 hover:bg-red-50 cursor-pointer ml-auto"
                     >
@@ -580,6 +653,26 @@ export default function ConsumerHomePage() {
                     </button>
                   )}
                 </div>
+
+                {/* Historial de búsquedas recientes */}
+                {recentHistory.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-100 text-[10px] text-slate-500">
+                    <span className="font-bold">Recientes:</span>
+                    {recentHistory.slice(0, 3).map((hist, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setQueries(hist);
+                          void runSearch(hist);
+                        }}
+                        className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                      >
+                        {hist.join(" + ")}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {loading && visibleResults.length === 0 ? (
@@ -632,6 +725,27 @@ export default function ConsumerHomePage() {
                           <h2 className="font-bold text-base text-[var(--color-text-main)] truncate">
                             {m.business_name}
                           </h2>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFavorite(m.merchant_id, m.business_name);
+                            }}
+                            title={
+                              favoriteIds.includes(m.merchant_id)
+                                ? "Quitar de favoritos"
+                                : "Guardar en favoritos"
+                            }
+                            className="p-1 rounded-full hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Heart
+                              className={`w-4 h-4 ${
+                                favoriteIds.includes(m.merchant_id)
+                                  ? "fill-rose-500 text-rose-500"
+                                  : "text-slate-400"
+                              }`}
+                            />
+                          </button>
                           <span
                             className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                               m.is_open_now
@@ -714,6 +828,26 @@ export default function ConsumerHomePage() {
                         </div>
                       ))}
                     </div>
+
+                    {/* Total estimado del Combo cuando hay >= 2 precios visibles */}
+                    {comboTotals.has(m.merchant_id) && (
+                      <div
+                        className={`mt-2.5 px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 ${
+                          cheapestFullComboId === m.merchant_id
+                            ? "bg-emerald-50 border border-emerald-300 text-emerald-900"
+                            : "bg-blue-50/70 border border-blue-200 text-[var(--color-secondary)]"
+                        }`}
+                      >
+                        <span className="font-bold">
+                          {cheapestFullComboId === m.merchant_id
+                            ? "★ Mejor precio del combo"
+                            : "Total estimado del combo"}
+                        </span>
+                        <span className="font-extrabold text-sm">
+                          {formatARS(comboTotals.get(m.merchant_id))}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Acciones */}
                     <div className="mt-3 flex flex-wrap items-center gap-2">

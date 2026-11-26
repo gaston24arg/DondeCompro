@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
+  BarChart3,
   Boxes,
   CheckCircle2,
   CreditCard,
@@ -23,6 +24,7 @@ import {
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useToast } from "@/components/ToastProvider";
 import VendedorPosView from "@/components/VendedorPosView";
+import AnalyticsTab from "@/components/comercio/AnalyticsTab";
 import ConfigMembershipTab from "@/components/comercio/ConfigMembershipTab";
 import MpSetupTab from "@/components/comercio/MpSetupTab";
 import StaffTab from "@/components/comercio/StaffTab";
@@ -57,7 +59,15 @@ import type {
   SubscriptionPlan,
 } from "@/lib/types";
 
-type TabId = "config" | "catalog" | "stock" | "pos" | "quotes" | "mp_setup" | "staff";
+type TabId =
+  | "config"
+  | "catalog"
+  | "stock"
+  | "pos"
+  | "quotes"
+  | "analytics"
+  | "mp_setup"
+  | "staff";
 
 interface CartLine {
   key: string;
@@ -948,6 +958,7 @@ export default function MerchantPortalPage() {
               { id: "pos", label: "POS y Ventas", icon: ShoppingCart, posOnly: true },
               { id: "stock", label: "Stock y Kardex", icon: Boxes, posOnly: true },
               { id: "quotes", label: "Presupuestos", icon: FileText, posOnly: true },
+              { id: "analytics", label: "Estadísticas y Radar", icon: BarChart3, posOnly: true },
               { id: "mp_setup", label: "Configurar Mercado Pago", icon: QrCode, posOnly: true },
               { id: "staff", label: "Equipo (Sub-usuarios)", icon: Users, posOnly: false },
               { id: "config", label: "Mi Local y Membresía", icon: Sliders, posOnly: false },
@@ -2012,6 +2023,11 @@ export default function MerchantPortalPage() {
               </div>
             )}
           </div>
+        )}
+
+        {/* TAB 4.5: ESTADÍSTICAS, ALERTAS, RADAR DE DEMANDA Y RESEÑAS */}
+        {activeMerchant && tab === "analytics" && canUsePosFeatures && (
+          <AnalyticsTab merchant={activeMerchant} onNotify={notify} onFail={fail} />
         )}
 
         {/* TAB 5: CONFIGURACIÓN MERCADO PAGO (CUENTA, QR Y POSNET) */}

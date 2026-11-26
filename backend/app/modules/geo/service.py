@@ -18,8 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.rate_limit import _get_redis
-from app.modules.geo.models import GeocodingCache
+from app.modules.geo.models import GeocodingCache, SearchDemandLog
 from app.modules.geo.schemas import (
+    AdminDemandSummaryOut,
+    DemandTermOut,
     DistanceResponse,
     GeocodeCandidateOut,
     GeocodeRequest,
@@ -400,4 +402,41 @@ async def get_geo_quota_status(db: AsyncSession) -> GeoQuotaStatusOut:
         free_fallback_active=fallback_active,
         cache_entries=total_entries,
         cache_total_hits=total_hits,
+    )
+
+
+async def get_admin_demand_summary(db: AsyncSession) -> AdminDemandSummaryOut:
+    """Resumen de búsquedas de los últimos 30 días y demanda sin cobertura para el Admin."""
+    since = datetime.now(UTC) - timedelta(days=30)
+    total_stmt = select(func.count(SearchDemandLog.id)).where(SearchDemandLog.created_at >= since)
+    total_30d = int((await db.execute(total_stmt)).scalar_one() or 0)
+
+    agg_stmt = (
+        select(
+            SearchDemandLog.norm_term,
+            func.min(SearchDemandLog.query_term).label("sample_term"),
+            func.count(SearchDemandLog.id).label("cnt"),
+            func.count(SearchDemandLog.id)
+            .filter(SearchDemandLog.results_count == 0)
+            .label("zero_cnt"),
+        )
+        .where(SearchDemandLog.created_at >= since)
+        .group_by(SearchDemandLog.norm_term)
+        .order_by(func.count(SearchDemandLog.id).desc())
+        .limit(12)
+    )
+    rows = (await db.execute(agg_stmt)).all()
+    top_terms = [
+        DemandTermOut(
+            term=str(r.sample_term),
+            searches_count=int(r.cnt),
+            zero_result_searches=int(r.zero_cnt or 0),
+        )
+        for r in rows
+    ]
+    unmet_terms = [t for t in top_terms if t.zero_result_searches > 0][:8]
+    return AdminDemandSummaryOut(
+        total_searches_30d=total_30d,
+        top_terms=top_terms,
+        unmet_terms=unmet_terms,
     )

@@ -517,3 +517,379 @@ async def get_earnings_overview(
         today=today_out,
         month=month_out,
     )
+
+
+async def get_merchant_analytics(db: AsyncSession, ctx: MerchantContext) -> dict:
+    """Estadísticas completas de 30 días, gráficos, ranking de vendedores y alertas inteligentes."""
+    from collections import defaultdict
+    from datetime import date, timedelta
+
+    from app.modules.auth.models import User
+    from app.modules.memberships.models import Membresia
+    from app.modules.quotes.models import Quote
+    from app.modules.reviews.models import Review
+    from app.modules.sales.schemas import (
+        DailySeriesPoint,
+        MerchantAlertItem,
+        MerchantAnalyticsOut,
+        PaymentBreakdownItem,
+        SellerRankingItem,
+        StockHealthOut,
+        TopProductItem,
+    )
+    from app.shared.enums import MembershipPaymentStatus, QuoteStatus, ReviewStatus
+
+    now = datetime.now(UTC)
+    since_30d = now - timedelta(days=30)
+    merchant_id = ctx.merchant.id
+
+    sales_30d = (
+        await db.execute(
+            select(Sale)
+            .options(selectinload(Sale.items), selectinload(Sale.payments))
+            .where(
+                Sale.merchant_id == merchant_id,
+                Sale.status != SaleStatus.CANCELLED,
+                Sale.created_at >= since_30d,
+            )
+            .order_by(Sale.created_at.asc())
+        )
+    ).scalars().all()
+
+    # Serie diaria de últimos 14 días
+    day_buckets: dict[str, dict] = {}
+    for offset in range(13, -1, -1):
+        d = (now - timedelta(days=offset)).date()
+        key = d.isoformat()
+        day_buckets[key] = {
+            "date": key,
+            "label": d.strftime("%d/%m"),
+            "revenue": Decimal("0.00"),
+            "profit": Decimal("0.00"),
+            "sales_count": 0,
+        }
+
+    total_rev = Decimal("0.00")
+    total_prof = Decimal("0.00")
+    pm_amounts: dict[str, Decimal] = defaultdict(lambda: Decimal("0.00"))
+    pm_counts: dict[str, int] = defaultdict(int)
+    prod_agg: dict[str, dict] = {}
+    seller_agg: dict[str, dict] = defaultdict(lambda: {"count": 0, "rev": Decimal("0.00")})
+
+    # Cargar nombres de vendedores
+    cashier_ids = {s.cashier_id for s in sales_30d if s.cashier_id is not None}
+    cashier_names: dict[UUID, str] = {}
+    if cashier_ids:
+        u_rows = (
+            await db.execute(select(User.id, User.full_name).where(User.id.in_(cashier_ids)))
+        ).all()
+        cashier_names = {uid: name for uid, name in u_rows}
+
+    for s in sales_30d:
+        paid = sum(
+            (p.amount for p in s.payments if p.status == PaymentStatus.APPROVED),
+            Decimal("0.00"),
+        )
+        cost = sum(
+            ((it.cost_snapshot or Decimal("0.00")) * it.qty for it in s.items),
+            Decimal("0.00"),
+        )
+        prof = max(Decimal("0.00"), paid - cost)
+        total_rev += paid
+        total_prof += prof
+
+        dkey = s.created_at.date().isoformat()
+        if dkey in day_buckets:
+            day_buckets[dkey]["revenue"] += paid
+            day_buckets[dkey]["profit"] += prof
+            day_buckets[dkey]["sales_count"] += 1
+
+        for p in s.payments:
+            if p.status == PaymentStatus.APPROVED:
+                pm_amounts[p.method.value] += p.amount
+                pm_counts[p.method.value] += 1
+
+        for it in s.items:
+            p_entry = prod_agg.setdefault(
+                it.item_name_snapshot,
+                {"qty": Decimal("0.000"), "rev": Decimal("0.00"), "prof": Decimal("0.00")},
+            )
+            p_entry["qty"] += it.qty
+            p_entry["rev"] += it.line_total
+            it_cost = (it.cost_snapshot or Decimal("0.00")) * it.qty
+            p_entry["prof"] += max(Decimal("0.00"), it.line_total - it_cost)
+
+        seller_lbl = (
+            cashier_names.get(s.cashier_id, "Titular / Mostrador")
+            if s.cashier_id
+            else "Mostrador"
+        )
+        seller_agg[seller_lbl]["count"] += 1
+        seller_agg[seller_lbl]["rev"] += paid
+
+    pm_labels = {
+        "CASH": "Efectivo",
+        "MP_QR": "QR Mercado Pago",
+        "MP_POSNET": "POSNET / Point",
+        "MP_TRANSFER": "Transferencia MP",
+    }
+    by_pm = [
+        PaymentBreakdownItem(
+            method=m,
+            label=pm_labels.get(m, m),
+            amount=_money(amt),
+            count=pm_counts[m],
+            percent=round(float(amt / total_rev * 100), 1) if total_rev > 0 else 0.0,
+        )
+        for m, amt in sorted(pm_amounts.items(), key=lambda kv: kv[1], reverse=True)
+    ]
+
+    top_products = [
+        TopProductItem(
+            name=name,
+            qty=vals["qty"],
+            revenue=_money(vals["rev"]),
+            profit=_money(vals["prof"]),
+        )
+        for name, vals in sorted(prod_agg.items(), key=lambda kv: kv[1]["rev"], reverse=True)[:5]
+    ]
+
+    seller_ranking = [
+        SellerRankingItem(
+            seller_name=name,
+            sales_count=vals["count"],
+            revenue=_money(vals["rev"]),
+        )
+        for name, vals in sorted(seller_agg.items(), key=lambda kv: kv[1]["rev"], reverse=True)
+    ]
+
+    # Presupuestos
+    quotes = (
+        await db.execute(select(Quote).where(Quote.merchant_id == merchant_id))
+    ).scalars().all()
+    q_total = len(quotes)
+    q_conv = sum(1 for q in quotes if q.status == QuoteStatus.CONVERTED)
+    q_rate = round((q_conv / q_total) * 100.0, 1) if q_total > 0 else 0.0
+
+    # Salud de Stock y Alertas Inteligentes
+    prods = (
+        await db.execute(
+            select(MerchantProduct)
+            .options(selectinload(MerchantProduct.master_product))
+            .where(MerchantProduct.merchant_id == merchant_id)
+        )
+    ).scalars().all()
+
+    healthy = low_stock = out_of_stock = 0
+    alerts: list[MerchantAlertItem] = []
+
+    for mp in prods:
+        if not mp.track_stock:
+            healthy += 1
+            continue
+        if mp.stock_qty <= 0:
+            out_of_stock += 1
+            alerts.append(
+                MerchantAlertItem(
+                    severity="HIGH",
+                    category="STOCK",
+                    title=f"Sin stock: {mp.master_product.name}",
+                    detail=(
+                        "El producto quedó en 0 unidades y no aparecerá "
+                        "disponible en búsquedas."
+                    ),
+                )
+            )
+        elif mp.stock_qty <= mp.min_stock_alert:
+            low_stock += 1
+            alerts.append(
+                MerchantAlertItem(
+                    severity="MEDIUM",
+                    category="STOCK",
+                    title=f"Stock bajo: {mp.master_product.name}",
+                    detail=(
+                        f"Quedan {int(mp.stock_qty)} u. "
+                        f"(alerta mínima: {int(mp.min_stock_alert)})."
+                    ),
+                )
+            )
+        else:
+            healthy += 1
+
+    # Presupuestos por vencer en <= 3 días
+    today_date = date.today()
+    for q in quotes:
+        if q.status == QuoteStatus.SENT and q.valid_until:
+            days_left = (q.valid_until - today_date).days
+            if 0 <= days_left <= 3:
+                alerts.append(
+                    MerchantAlertItem(
+                        severity="INFO",
+                        category="QUOTE",
+                        title=f"Presupuesto {q.quote_number} vence pronto",
+                        detail=(
+                            f"Cliente: {q.customer_name or 'Sin nombre'} · "
+                            f"vence en {days_left} día(s)."
+                        ),
+                    )
+                )
+
+    # Membresía por vencer en <= 7 días
+    latest_mem = (
+        await db.execute(
+            select(Membresia)
+            .where(
+                Membresia.merchant_id == merchant_id,
+                Membresia.status == MembershipPaymentStatus.PAID,
+            )
+            .order_by(Membresia.period_end.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if latest_mem is not None:
+        days_mem = (latest_mem.period_end - now).days
+        if 0 <= days_mem <= 7:
+            alerts.append(
+                MerchantAlertItem(
+                    severity="MEDIUM",
+                    category="MEMBERSHIP",
+                    title=f"Membresía vence en {days_mem} día(s)",
+                    detail=(
+                        "Verificá tu medio de pago con débito automático "
+                        "para no perder visibilidad."
+                    ),
+                )
+            )
+
+    # Reseñas sin responder
+    unanswered_cnt = len(
+        (
+            await db.execute(
+                select(Review.id).where(
+                    Review.merchant_id == merchant_id,
+                    Review.status == ReviewStatus.PUBLISHED,
+                    Review.merchant_reply.is_(None),
+                )
+            )
+        ).all()
+    )
+    if unanswered_cnt > 0:
+        alerts.append(
+            MerchantAlertItem(
+                severity="INFO",
+                category="REVIEWS",
+                title=f"Tenés {unanswered_cnt} reseña(s) sin responder",
+                detail=(
+                    "Responder a tus clientes mejora la confianza y el "
+                    "posicionamiento en el mapa."
+                ),
+            )
+        )
+
+    avg_ticket = _money(total_rev / len(sales_30d)) if sales_30d else Decimal("0.00")
+
+    return MerchantAnalyticsOut(
+        total_30d_revenue=_money(total_rev),
+        total_30d_profit=_money(total_prof),
+        total_30d_sales_count=len(sales_30d),
+        avg_ticket=avg_ticket,
+        quote_total=q_total,
+        quote_converted=q_conv,
+        quote_conversion_rate=q_rate,
+        stock_health=StockHealthOut(
+            healthy=healthy, low_stock=low_stock, out_of_stock=out_of_stock
+        ),
+        daily_series=[
+            DailySeriesPoint(
+                date=b["date"],
+                label=b["label"],
+                revenue=_money(b["revenue"]),
+                profit=_money(b["profit"]),
+                sales_count=b["sales_count"],
+            )
+            for b in day_buckets.values()
+        ],
+        by_payment_method=by_pm,
+        top_products=top_products,
+        seller_ranking=seller_ranking,
+        alerts=alerts[:10],
+    )
+
+
+async def get_merchant_local_demand(db: AsyncSession, ctx: MerchantContext) -> dict:
+    """Radar de Demanda Insatisfecha: qué buscan los vecinos a <= 5 km en los últimos 30 días."""
+    from datetime import timedelta
+
+    from sqlalchemy import text
+
+    from app.modules.sales.schemas import LocalDemandItem, LocalDemandOut
+
+    since = datetime.now(UTC) - timedelta(days=30)
+    merchant_id = ctx.merchant.id
+
+    sql = text(
+        """
+        SELECT
+            s.norm_term,
+            MIN(s.query_term) AS sample_term,
+            COUNT(*)::int AS cnt
+        FROM search_demand_logs s
+        JOIN merchants m ON m.id = :merchant_id
+        WHERE s.created_at >= :since
+          AND ST_DWithin(s.location, m.location, 5000)
+        GROUP BY s.norm_term
+        ORDER BY cnt DESC
+        LIMIT 12
+        """
+    )
+    rows = (await db.execute(sql, {"merchant_id": merchant_id, "since": since})).mappings().all()
+
+    # Nombres de productos/servicios que ya ofrece el comercio
+    prods = (
+        await db.execute(
+            select(MerchantProduct)
+            .options(selectinload(MerchantProduct.master_product))
+            .where(
+                MerchantProduct.merchant_id == merchant_id,
+                MerchantProduct.is_available.is_(True),
+            )
+        )
+    ).scalars().all()
+    svcs = (
+        await db.execute(
+            select(MerchantService)
+            .options(selectinload(MerchantService.master_service))
+            .where(
+                MerchantService.merchant_id == merchant_id,
+                MerchantService.is_available.is_(True),
+            )
+        )
+    ).scalars().all()
+
+    catalog_blob = " ".join(
+        [p.master_product.name.lower() for p in prods if p.master_product]
+        + [s.master_service.name.lower() for s in svcs if s.master_service]
+    )
+
+    all_terms: list[LocalDemandItem] = []
+    total_searches = 0
+    for r in rows:
+        cnt = int(r["cnt"])
+        total_searches += cnt
+        norm = str(r["norm_term"])
+        offers = norm in catalog_blob
+        all_terms.append(
+            LocalDemandItem(
+                term=str(r["sample_term"]),
+                searches_count=cnt,
+                merchant_offers_it=offers,
+            )
+        )
+
+    opportunities = [t for t in all_terms if not t.merchant_offers_it]
+    return LocalDemandOut(
+        radius_km=5,
+        total_local_searches=total_searches,
+        opportunities=opportunities,
+        all_terms=all_terms,
+    )

@@ -7,6 +7,7 @@ from app.core.rate_limit import enforce_rate_limit
 from app.modules.auth.models import User
 from app.modules.geo import service
 from app.modules.geo.schemas import (
+    AdminDemandSummaryOut,
     DistanceRequest,
     DistanceResponse,
     GeocodeRequest,
@@ -41,3 +42,12 @@ async def geo_quota_status(
 ) -> GeoQuotaStatusOut:
     """Consulta el ahorro por caché y el consumo diario de cuota Google Maps (solo Admin)."""
     return await service.get_geo_quota_status(db)
+
+
+@router.get("/admin/demand-summary", response_model=AdminDemandSummaryOut)
+async def admin_demand_summary(
+    _: User = Depends(require_global_admin),
+    db: AsyncSession = Depends(get_db),
+) -> AdminDemandSummaryOut:
+    """Resumen de términos más buscados y demanda insatisfecha en los últimos 30 días."""
+    return await service.get_admin_demand_summary(db)

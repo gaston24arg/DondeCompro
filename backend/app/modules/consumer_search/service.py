@@ -292,6 +292,33 @@ async def search_nearby_merchants(
         output.sort(key=lambda x: (-x.matched_count, x.distance_meters, -x.rating_avg))
 
     trimmed = output[: req.limit]
+
+    # Registrar demanda anónima geolocalizada (Radar de Demanda Insatisfecha)
+    try:
+        import unicodedata
+
+        from app.modules.geo.models import SearchDemandLog
+        from app.shared.geo import make_geography_point
+
+        pt = make_geography_point(req.latitude, req.longitude)
+        for q_raw in req.queries:
+            q_clean = q_raw.strip()
+            if len(q_clean) < 2:
+                continue
+            nfkd = unicodedata.normalize("NFKD", q_clean.lower())
+            norm = "".join(c for c in nfkd if not unicodedata.combining(c))
+            db.add(
+                SearchDemandLog(
+                    query_term=q_clean[:120],
+                    norm_term=norm[:120],
+                    location=pt,
+                    results_count=len(trimmed),
+                )
+            )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+
     return ConsumerSearchResponse(
         queries=req.queries,
         total_merchants=len(trimmed),

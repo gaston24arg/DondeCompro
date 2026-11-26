@@ -116,3 +116,74 @@ class EarningsOverviewOut(BaseModel):
     can_see_monthly: bool
     today: EarningsPeriodOut | None = None
     month: EarningsPeriodOut | None = None
+
+
+class DailySeriesPoint(BaseModel):
+    date: str
+    label: str
+    revenue: Decimal
+    profit: Decimal
+    sales_count: int
+
+
+class PaymentBreakdownItem(BaseModel):
+    method: str
+    label: str
+    amount: Decimal
+    count: int
+    percent: float
+
+
+class TopProductItem(BaseModel):
+    name: str
+    qty: Decimal
+    revenue: Decimal
+    profit: Decimal
+
+
+class SellerRankingItem(BaseModel):
+    seller_name: str
+    sales_count: int
+    revenue: Decimal
+
+
+class StockHealthOut(BaseModel):
+    healthy: int
+    low_stock: int
+    out_of_stock: int
+
+
+class MerchantAlertItem(BaseModel):
+    severity: str  # HIGH | MEDIUM | INFO
+    category: str
+    title: str
+    detail: str
+
+
+class MerchantAnalyticsOut(BaseModel):
+    total_30d_revenue: Decimal
+    total_30d_profit: Decimal
+    total_30d_sales_count: int
+    avg_ticket: Decimal
+    quote_total: int
+    quote_converted: int
+    quote_conversion_rate: float
+    stock_health: StockHealthOut
+    daily_series: list[DailySeriesPoint]
+    by_payment_method: list[PaymentBreakdownItem]
+    top_products: list[TopProductItem]
+    seller_ranking: list[SellerRankingItem]
+    alerts: list[MerchantAlertItem]
+
+
+class LocalDemandItem(BaseModel):
+    term: str
+    searches_count: int
+    merchant_offers_it: bool
+
+
+class LocalDemandOut(BaseModel):
+    radius_km: int
+    total_local_searches: int
+    opportunities: list[LocalDemandItem]
+    all_terms: list[LocalDemandItem]
