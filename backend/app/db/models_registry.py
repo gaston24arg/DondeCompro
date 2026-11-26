@@ -27,6 +27,7 @@ from app.modules.quotes.models import Quote, QuoteItem
 from app.modules.reviews.models import Review
 from app.modules.sales.models import Sale, SaleItem, SalePayment
 from app.modules.subscriptions.models import MerchantSubscription, SubscriptionPlan
+from app.modules.supplier_import.models import CatalogImportBatch
 
 __all__ = [
     "User",
@@ -64,4 +65,5 @@ __all__ = [
     "MerchantSubscription",
     "GeocodingCache",
     "SearchDemandLog",
+    "CatalogImportBatch",
 ]
