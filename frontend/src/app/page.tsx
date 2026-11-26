@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Clock,
   Heart,
@@ -34,6 +34,8 @@ import type {
   MerchantReviewsResponse,
 } from "@/lib/types";
 
+import type { LiveGpsPosition } from "@/components/ConsumerMap";
+
 const ConsumerMap = dynamic(() => import("@/components/ConsumerMap"), {
   ssr: false,
   loading: () => (
@@ -42,6 +44,18 @@ const ConsumerMap = dynamic(() => import("@/components/ConsumerMap"), {
     </div>
   ),
 });
+
+/** Distancia Haversine en metros entre dos coordenadas WGS84 */
+function calcMetersBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
 
 const QUICK_SUGGESTIONS = ["cemento", "cal", "pintura", "electricista", "aire acondicionado"];
 
@@ -103,6 +117,15 @@ export default function ConsumerHomePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(null);
+
+  // Seguimiento GPS en tiempo real (watchPosition)
+  const [isTrackingLive, setIsTrackingLive] = useState(false);
+  const [livePosition, setLivePosition] = useState<LiveGpsPosition | null>(null);
+  const watchIdRef = useRef<number | null>(null);
+  const lastSearchCenterRef = useRef<{ lat: number; lon: number }>({
+    lat: DEFAULT_NEUQUEN_LOCATION.latitude,
+    lon: DEFAULT_NEUQUEN_LOCATION.longitude,
+  });
 
   // Modal de reseñas
   const [reviewMerchant, setReviewMerchant] = useState<ConsumerMerchantMatch | null>(null);
@@ -233,6 +256,89 @@ export default function ConsumerHomePage() {
     runSearch(next);
   };
 
+  const stopLiveTracking = useCallback(() => {
+    if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    setIsTrackingLive(false);
+    setLivePosition(null);
+  }, []);
+
+  const startLiveTracking = useCallback(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      toastError("Tu navegador no soporta seguimiento GPS en tiempo real.");
+      return;
+    }
+    if (watchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+    }
+
+    let firstFix = true;
+    setIsTrackingLive(true);
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const accuracy = pos.coords.accuracy || 15;
+        setLivePosition({ lat, lon, accuracy });
+
+        const movedFromSearch = calcMetersBetween(
+          lastSearchCenterRef.current.lat,
+          lastSearchCenterRef.current.lon,
+          lat,
+          lon
+        );
+
+        // En el primer fix o si el usuario caminó/viajó > 250 m, actualizamos el centro y la búsqueda
+        if (firstFix || movedFromSearch >= 250) {
+          firstFix = false;
+          lastSearchCenterRef.current = { lat, lon };
+          setLatitude(lat);
+          setLongitude(lon);
+          runSearch(undefined, undefined, undefined, undefined, undefined, { lat, lon });
+          const readable = await reverseGeocodeCoords(lat, lon);
+          const lbl = `${readable} (GPS en vivo)`;
+          setLocationLabel(lbl);
+          saveUserLocation({ latitude: lat, longitude: lon, label: lbl, source: "gps" });
+        }
+      },
+      (geoErr) => {
+        stopLiveTracking();
+        if (geoErr.code === geoErr.PERMISSION_DENIED) {
+          toastError("Permiso de ubicación denegado. Habilitá el GPS en tu navegador para verte en tiempo real.");
+        } else {
+          toastError("No se pudo obtener señal GPS en este momento.");
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 2000,
+        timeout: 15000,
+      }
+    );
+    toastInfo("Seguimiento GPS en tiempo real activado. Tu punto se moverá mientras te desplazás.");
+  }, [runSearch, stopLiveTracking, toastError, toastInfo]);
+
+  const toggleLiveTracking = useCallback(() => {
+    if (isTrackingLive) {
+      stopLiveTracking();
+      toastInfo("Seguimiento GPS en tiempo real pausado.");
+    } else {
+      startLiveTracking();
+    }
+  }, [isTrackingLive, startLiveTracking, stopLiveTracking, toastInfo]);
+
+  // Limpiar watchPosition al desmontar la página
+  useEffect(() => {
+    return () => {
+      if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+      }
+    };
+  }, []);
+
   const handleUseGPS = () => {
     if (!navigator.geolocation) {
       setLocError("Tu navegador no soporta geolocalización. Ingresá calle y altura.");
@@ -244,14 +350,17 @@ export default function ConsumerHomePage() {
       async (pos) => {
         const lat = pos.coords.latitude;
         const lon = pos.coords.longitude;
+        lastSearchCenterRef.current = { lat, lon };
         const readable = await reverseGeocodeCoords(lat, lon);
         setLocLoading(false);
         applyLocation({
           latitude: lat,
           longitude: lon,
-          label: `${readable} (GPS)`,
+          label: `${readable} (GPS en vivo)`,
           source: "gps",
         });
+        // Activar automáticamente el seguimiento continuo para que el punto se mueva al caminar
+        startLiveTracking();
       },
       () => {
         setLocLoading(false);
@@ -566,6 +675,9 @@ export default function ConsumerHomePage() {
                 selectedMerchantId={selectedMerchantId}
                 onSelectMerchant={setSelectedMerchantId}
                 onMoveUserLocation={handleMoveUserPin}
+                livePosition={livePosition}
+                isTrackingLive={isTrackingLive}
+                onToggleLiveTracking={toggleLiveTracking}
               />
             </div>
 
@@ -706,8 +818,11 @@ export default function ConsumerHomePage() {
                 <div className="space-y-3">
                   {visibleResults.map((m) => {
                 const isSelected = m.merchant_id === selectedMerchantId;
+                const liveDistM = livePosition
+                  ? calcMetersBetween(livePosition.lat, livePosition.lon, m.latitude, m.longitude)
+                  : m.distance_meters;
                 const distLabel =
-                  m.distance_meters < 1000 ? `${m.distance_meters} m` : `${m.distance_km} km`;
+                  liveDistM < 1000 ? `${liveDistM} m` : `${(liveDistM / 1000).toFixed(2)} km`;
 
                 return (
                   <article
