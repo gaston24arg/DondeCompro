@@ -70,16 +70,20 @@ export default function Navbar() {
           </Link>
           <Link href="/" className={navLinkClass("/")}>
             <MapPin className="w-4 h-4" />
-            <span className="hidden sm:inline">Consumidor</span>
+            <span className="hidden sm:inline">{user ? "Buscador" : "Consumidor"}</span>
           </Link>
-          <Link href="/comercio" className={navLinkClass("/comercio")}>
-            <Store className="w-4 h-4" />
-            <span className="hidden sm:inline">Comercio</span>
-          </Link>
-          <Link href="/admin" className={navLinkClass("/admin")}>
-            <ShieldCheck className="w-4 h-4" />
-            <span className="hidden sm:inline">Admin</span>
-          </Link>
+          {(!user || user.global_role === "MERCHANT" || user.global_role === "GLOBAL_ADMIN") && (
+            <Link href="/comercio" className={navLinkClass("/comercio")}>
+              <Store className="w-4 h-4" />
+              <span className="hidden sm:inline">Comercio</span>
+            </Link>
+          )}
+          {user?.global_role === "GLOBAL_ADMIN" && (
+            <Link href="/admin" className={navLinkClass("/admin")}>
+              <ShieldCheck className="w-4 h-4" />
+              <span className="hidden sm:inline">Admin</span>
+            </Link>
+          )}
         </nav>
 
         <div className="flex items-center gap-2">
@@ -88,7 +92,13 @@ export default function Navbar() {
               <UserIcon className="w-4 h-4 text-[var(--color-accent)]" />
               <div className="hidden md:block leading-tight">
                 <p className="text-xs font-semibold text-white">{user.full_name}</p>
-                <p className="text-[10px] text-blue-200">{user.global_role}</p>
+                <p className="text-[10px] text-blue-200">
+                  {user.global_role === "GLOBAL_ADMIN"
+                    ? "Admin Global"
+                    : user.global_role === "MERCHANT"
+                      ? "Comercio"
+                      : "Consumidor"}
+                </p>
               </div>
               <button
                 onClick={handleLogout}

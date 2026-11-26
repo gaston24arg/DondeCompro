@@ -33,6 +33,7 @@ import {
   getToken,
   setActiveMerchantId,
 } from "@/lib/api";
+import { downloadCsv } from "@/lib/csv";
 import { geocodeExactAddress } from "@/lib/locations";
 import { buildReceiptWhatsAppUrl, printSaleReceipt } from "@/lib/receipt";
 import type {
@@ -119,6 +120,7 @@ export default function MerchantPortalPage() {
 
   // Selección rápida desde catálogo maestro
   const [masterSearch, setMasterSearch] = useState("");
+  const [onlyLowStock, setOnlyLowStock] = useState(false);
   const [priceInputs, setPriceInputs] = useState<Record<string, string>>({});
   const [stockInputs, setStockInputs] = useState<Record<string, string>>({});
 
@@ -612,6 +614,102 @@ export default function MerchantPortalPage() {
     } catch (err) {
       fail(err);
     }
+  };
+
+  const handleCancelSale = (sale: Sale) => {
+    if (!activeMerchant) return;
+    setConfirmState({
+      title: `Anular venta ${sale.sale_number}`,
+      description: `¿Seguro que querés anular la venta ${sale.sale_number} (${formatARS(sale.total_amount)})? El stock de los productos vendidos se devolverá automáticamente al Kardex.`,
+      confirmLabel: "Sí, anular venta",
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          await apiFetch(`/merchant/sales/${sale.id}/cancel`, {
+            method: "POST",
+            merchantId: activeMerchant.id,
+          });
+          notify(`Venta ${sale.sale_number} anulada y stock devuelto al Kardex.`);
+          await loadMerchantData(activeMerchant);
+        } catch (err) {
+          fail(err);
+        }
+      },
+    });
+  };
+
+  const handleToggleProductAvailable = async (p: MerchantProduct) => {
+    if (!activeMerchant) return;
+    try {
+      await apiFetch(`/merchant/catalog/products/${p.id}`, {
+        method: "PATCH",
+        merchantId: activeMerchant.id,
+        body: JSON.stringify({ is_available: !p.is_available }),
+      });
+      notify(`"${p.master_name}" ahora está ${!p.is_available ? "Disponible" : "Pausado"}.`);
+      await loadMerchantData(activeMerchant);
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const handleDeleteMyProduct = (p: MerchantProduct) => {
+    if (!activeMerchant) return;
+    setConfirmState({
+      title: "Quitar producto del local",
+      description: `¿Seguro que querés quitar "${p.master_name}" de tu oferta activa?`,
+      confirmLabel: "Quitar producto",
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          await apiFetch(`/merchant/catalog/products/${p.id}`, {
+            method: "DELETE",
+            merchantId: activeMerchant.id,
+          });
+          notify(`"${p.master_name}" quitado de tu catálogo.`);
+          await loadMerchantData(activeMerchant);
+        } catch (err) {
+          fail(err);
+        }
+      },
+    });
+  };
+
+  const handleToggleServiceAvailable = async (s: MerchantService) => {
+    if (!activeMerchant) return;
+    try {
+      await apiFetch(`/merchant/catalog/services/${s.id}`, {
+        method: "PATCH",
+        merchantId: activeMerchant.id,
+        body: JSON.stringify({ is_available: !s.is_available }),
+      });
+      notify(`Servicio "${s.master_name}" ahora está ${!s.is_available ? "Activo" : "Pausado"}.`);
+      await loadMerchantData(activeMerchant);
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const handleDeleteMyService = (s: MerchantService) => {
+    if (!activeMerchant) return;
+    setConfirmState({
+      title: "Quitar servicio del local",
+      description: `¿Seguro que querés quitar "${s.master_name}" de tu oferta?`,
+      confirmLabel: "Quitar servicio",
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          await apiFetch(`/merchant/catalog/services/${s.id}`, {
+            method: "DELETE",
+            merchantId: activeMerchant.id,
+          });
+          notify(`Servicio "${s.master_name}" quitado de tu oferta.`);
+          await loadMerchantData(activeMerchant);
+        } catch (err) {
+          fail(err);
+        }
+      },
+    });
   };
 
   const handleConvertQuote = async (quoteId: string) => {
@@ -1293,10 +1391,34 @@ export default function MerchantPortalPage() {
 
             {/* Mi Oferta Actual */}
             <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3">
-              <h3 className="font-bold text-sm">
-                Oferta activa de {activeMerchant.business_name} ({myProducts.length} productos ·{" "}
-                {myServices.length} servicios)
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-sm">
+                  Oferta activa de {activeMerchant.business_name} ({myProducts.length} productos ·{" "}
+                  {myServices.length} servicios)
+                </h3>
+                {(() => {
+                  const lowCount = myProducts.filter(
+                    (p) => p.track_stock && Number(p.stock_qty) <= Number(p.min_stock_alert)
+                  ).length;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setOnlyLowStock((v) => !v)}
+                      className={`px-3 py-1 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
+                        onlyLowStock
+                          ? "bg-red-600 text-white border-red-600"
+                          : lowCount > 0
+                            ? "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+                            : "bg-slate-50 text-slate-600 border-slate-200"
+                      }`}
+                    >
+                      {onlyLowStock
+                        ? `Mostrando stock bajo (${lowCount}) · Ver todos`
+                        : `Alertas de stock bajo: ${lowCount}`}
+                    </button>
+                  );
+                })()}
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-[var(--color-text-muted)] uppercase">
@@ -1306,39 +1428,114 @@ export default function MerchantPortalPage() {
                       <th className="p-2.5">Precio</th>
                       <th className="p-2.5">Stock</th>
                       <th className="p-2.5">Estado</th>
+                      <th className="p-2.5">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {myProducts.map((p) => (
-                      <tr key={p.id}>
-                        <td className="p-2.5 font-bold text-[var(--color-primary)]">Producto</td>
-                        <td className="p-2.5 font-semibold">{p.master_name}</td>
-                        <td className="p-2.5 font-bold">{formatARS(p.sale_price)}</td>
-                        <td className="p-2.5">
-                          {p.track_stock ? Number(p.stock_qty) : "Sin control"}
-                        </td>
-                        <td className="p-2.5">
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">
-                            Disponible
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                    {myServices.map((s) => (
-                      <tr key={s.id}>
-                        <td className="p-2.5 font-bold text-[var(--color-secondary)]">Servicio</td>
-                        <td className="p-2.5 font-semibold">{s.master_name}</td>
-                        <td className="p-2.5 font-bold">
-                          {s.price_type === "QUOTE_ONLY" ? "A presupuestar" : formatARS(s.price)}
-                        </td>
-                        <td className="p-2.5">—</td>
-                        <td className="p-2.5">
-                          <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-semibold">
-                            Activo
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                    {myProducts
+                      .filter((p) =>
+                        onlyLowStock
+                          ? p.track_stock && Number(p.stock_qty) <= Number(p.min_stock_alert)
+                          : true
+                      )
+                      .map((p) => {
+                        const isLow =
+                          p.track_stock && Number(p.stock_qty) <= Number(p.min_stock_alert);
+                        return (
+                          <tr key={p.id} className={isLow ? "bg-red-50/40" : ""}>
+                            <td className="p-2.5 font-bold text-[var(--color-primary)]">
+                              Producto
+                            </td>
+                            <td className="p-2.5 font-semibold">{p.master_name}</td>
+                            <td className="p-2.5 font-bold">{formatARS(p.sale_price)}</td>
+                            <td className="p-2.5">
+                              {p.track_stock ? (
+                                <span
+                                  className={
+                                    isLow ? "font-extrabold text-red-600" : "font-semibold"
+                                  }
+                                >
+                                  {Number(p.stock_qty)}
+                                  {isLow ? " (Stock bajo)" : ""}
+                                </span>
+                              ) : (
+                                "Sin control"
+                              )}
+                            </td>
+                            <td className="p-2.5">
+                              <span
+                                className={`px-2 py-0.5 rounded-full font-semibold ${
+                                  p.is_available
+                                    ? "bg-emerald-100 text-emerald-700"
+                                    : "bg-slate-200 text-slate-600"
+                                }`}
+                              >
+                                {p.is_available ? "Disponible" : "Pausado"}
+                              </span>
+                            </td>
+                            <td className="p-2.5">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleProductAvailable(p)}
+                                  className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer"
+                                >
+                                  {p.is_available ? "Pausar" : "Activar"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMyProduct(p)}
+                                  className="px-2 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold cursor-pointer"
+                                >
+                                  Quitar
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    {!onlyLowStock &&
+                      myServices.map((s) => (
+                        <tr key={s.id}>
+                          <td className="p-2.5 font-bold text-[var(--color-secondary)]">
+                            Servicio
+                          </td>
+                          <td className="p-2.5 font-semibold">{s.master_name}</td>
+                          <td className="p-2.5 font-bold">
+                            {s.price_type === "QUOTE_ONLY" ? "A presupuestar" : formatARS(s.price)}
+                          </td>
+                          <td className="p-2.5">—</td>
+                          <td className="p-2.5">
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-semibold ${
+                                s.is_available
+                                  ? "bg-blue-100 text-blue-700"
+                                  : "bg-slate-200 text-slate-600"
+                              }`}
+                            >
+                              {s.is_available ? "Activo" : "Pausado"}
+                            </span>
+                          </td>
+                          <td className="p-2.5">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleServiceAvailable(s)}
+                                className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer"
+                              >
+                                {s.is_available ? "Pausar" : "Activar"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMyService(s)}
+                                className="px-2 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold cursor-pointer"
+                              >
+                                Quitar
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -1559,7 +1756,29 @@ export default function MerchantPortalPage() {
 
             {/* Últimas Ventas */}
             <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 space-y-3">
-              <h3 className="font-bold text-sm">Últimas Ventas ({sales.length})</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-sm">Últimas Ventas ({sales.length})</h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadCsv(
+                      `ventas_${activeMerchant.slug}.csv`,
+                      ["Nro Venta", "Fecha", "Cliente", "Total ARS", "Estado", "Codigo Resena"],
+                      sales.map((s) => [
+                        s.sale_number,
+                        new Date(s.created_at).toLocaleString("es-AR"),
+                        s.customer_name || "Consumidor final",
+                        s.total_amount,
+                        s.status,
+                        s.review_token,
+                      ])
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-[var(--color-secondary)] cursor-pointer"
+                >
+                  Exportar CSV (Excel)
+                </button>
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-[var(--color-text-muted)] uppercase">
@@ -1609,6 +1828,15 @@ export default function MerchantPortalPage() {
                             >
                               WhatsApp
                             </a>
+                            {s.status !== "CANCELLED" && (
+                              <button
+                                type="button"
+                                onClick={() => handleCancelSale(s)}
+                                className="px-2 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold cursor-pointer"
+                              >
+                                Anular
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1677,7 +1905,28 @@ export default function MerchantPortalPage() {
             </form>
 
             <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 space-y-3">
-              <h3 className="font-bold text-sm">Movimientos recientes (Kardex)</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-sm">Movimientos recientes (Kardex)</h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadCsv(
+                      `kardex_${activeMerchant.slug}.csv`,
+                      ["Fecha", "Tipo", "Variacion", "Saldo Final", "Notas"],
+                      movements.map((mv) => [
+                        new Date(mv.created_at).toLocaleString("es-AR"),
+                        mv.movement_type,
+                        mv.qty_delta,
+                        mv.balance_after,
+                        mv.notes || "",
+                      ])
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-[var(--color-secondary)] cursor-pointer"
+                >
+                  Exportar CSV (Excel)
+                </button>
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-[var(--color-text-muted)] uppercase">
@@ -1807,6 +2056,7 @@ export default function MerchantPortalPage() {
             onChangePlan={handleChangePlan}
             onPayMembership={handlePayMembership}
             onBillingMethodSaved={setBillingMethod}
+            onReloadMerchant={loadMerchantData}
             onNotify={notify}
             onFail={fail}
           />

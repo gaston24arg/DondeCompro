@@ -9,7 +9,8 @@ import type { GlobalRole, UserProfile } from "@/lib/types";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "register" | "verify">("login");
+  const [mode, setMode] = useState<"login" | "register" | "verify" | "forgot" | "reset">("login");
+  const [newResetPassword, setNewResetPassword] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -74,6 +75,42 @@ export default function LoginPage() {
         setInfoMsg(res.message);
         setDevCodeHint(res.dev_verification_code || null);
         setMode("verify");
+        return;
+      }
+
+      if (mode === "forgot") {
+        const res = await apiFetch<{ message: string; dev_verification_code?: string | null }>(
+          "/auth/forgot-password",
+          {
+            method: "POST",
+            auth: false,
+            merchantId: null,
+            body: JSON.stringify({ email }),
+          }
+        );
+        setInfoMsg(res.message);
+        setDevCodeHint(res.dev_verification_code || null);
+        setMode("reset");
+        return;
+      }
+
+      if (mode === "reset") {
+        const res = await apiFetch<{ message: string }>("/auth/reset-password", {
+          method: "POST",
+          auth: false,
+          merchantId: null,
+          body: JSON.stringify({
+            email,
+            code: verifyCode.trim(),
+            new_password: newResetPassword,
+          }),
+        });
+        setInfoMsg(res.message);
+        setPassword("");
+        setVerifyCode("");
+        setNewResetPassword("");
+        setDevCodeHint(null);
+        setMode("login");
         return;
       }
 
@@ -440,18 +477,88 @@ export default function LoginPage() {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Contraseña</label>
-              <input
-                type="password"
-                required
-                minLength={mode === "register" ? 8 : 4}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === "register" ? "Mínimo 8 caracteres" : "Tu contraseña"}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-[var(--color-primary)]"
-              />
-            </div>
+            {mode === "forgot" && (
+              <div className="bg-blue-50 border border-blue-200 text-[var(--color-secondary)] text-xs px-3 py-2 rounded-xl">
+                Ingresá tu correo y te enviaremos un código de 6 dígitos para crear una nueva
+                contraseña.
+              </div>
+            )}
+
+            {mode === "reset" && (
+              <div className="space-y-3">
+                {devCodeHint && (
+                  <div className="bg-amber-50 border border-amber-300 text-amber-900 text-xs px-3 py-2 rounded-xl text-center">
+                    Modo Desarrollo: tu código de recuperación es{" "}
+                    <strong className="font-mono text-sm">{devCodeHint}</strong>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Código de 6 dígitos
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    pattern="\d{6}"
+                    value={verifyCode}
+                    onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="000000"
+                    className="w-full text-center tracking-[0.35em] font-mono text-lg font-extrabold rounded-xl border border-slate-300 px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Nueva contraseña
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={newResetPassword}
+                    onChange={(e) => setNewResetPassword(e.target.value)}
+                    placeholder="Mínimo 8 caracteres"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+            )}
+
+            {mode !== "forgot" && mode !== "reset" && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">Contraseña</label>
+                  {mode === "login" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setInfoMsg(null);
+                        setMode("forgot");
+                      }}
+                      className="text-[11px] font-semibold text-[var(--color-secondary)] hover:text-[var(--color-primary)] underline cursor-pointer"
+                    >
+                      ¿Olvidaste tu contraseña?
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="password"
+                  required
+                  minLength={mode === "register" ? 8 : 4}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={mode === "register" ? "Mínimo 8 caracteres" : "Tu contraseña"}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-[var(--color-primary)]"
+                />
+              </div>
+            )}
+
+            {infoMsg && (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs px-3 py-2 rounded-lg">
+                {infoMsg}
+              </div>
+            )}
 
             {mode === "register" && (
               <label className="flex items-start gap-2 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3 cursor-pointer">
@@ -491,8 +598,24 @@ export default function LoginPage() {
                 ? "Procesando..."
                 : mode === "login"
                   ? "Entrar con correo"
-                  : "Crear cuenta y enviar código"}
+                  : mode === "forgot"
+                    ? "Enviar código de recuperación"
+                    : mode === "reset"
+                      ? "Guardar nueva contraseña"
+                      : "Crear cuenta y enviar código"}
             </button>
+            {(mode === "forgot" || mode === "reset") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setMode("login");
+                }}
+                className="w-full text-center text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                Volver a iniciar sesión
+              </button>
+            )}
           </form>
         )}
 

@@ -29,6 +29,7 @@ interface ConfigMembershipTabProps {
   onChangePlan: (planCode: string) => Promise<void>;
   onPayMembership: (cycle: "MONTHLY" | "ANNUAL", paymentMethod: string) => Promise<void>;
   onBillingMethodSaved: (saved: MerchantBillingMethod) => void;
+  onReloadMerchant: (merchant: Merchant) => Promise<void>;
   onNotify: (msg: string) => void;
   onFail: (err: unknown) => void;
 }
@@ -49,9 +50,41 @@ export default function ConfigMembershipTab({
   onChangePlan,
   onPayMembership,
   onBillingMethodSaved,
+  onReloadMerchant,
   onNotify,
   onFail,
 }: ConfigMembershipTabProps) {
+  const [editBizName, setEditBizName] = useState(merchant.business_name);
+  const [editAddress, setEditAddress] = useState(merchant.address_text);
+  const [editWhatsapp, setEditWhatsapp] = useState(merchant.whatsapp_number);
+  const [editDesc, setEditDesc] = useState(merchant.description || "");
+
+  useEffect(() => {
+    setEditBizName(merchant.business_name);
+    setEditAddress(merchant.address_text);
+    setEditWhatsapp(merchant.whatsapp_number);
+    setEditDesc(merchant.description || "");
+  }, [merchant]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const updated = await apiFetch<Merchant>("/merchants/current", {
+        method: "PATCH",
+        merchantId: merchant.id,
+        body: JSON.stringify({
+          business_name: editBizName.trim(),
+          address_text: editAddress.trim(),
+          whatsapp_number: editWhatsapp.trim(),
+          description: editDesc.trim() || null,
+        }),
+      });
+      onNotify("Datos del local actualizados correctamente.");
+      await onReloadMerchant(updated);
+    } catch (err) {
+      onFail(err);
+    }
+  };
   const [rubroSearch, setRubroSearch] = useState("");
   const [pendingRubroId, setPendingRubroId] = useState<string | null>(null);
   const [showRubroDropdown, setShowRubroDropdown] = useState(false);
@@ -134,6 +167,75 @@ export default function ConfigMembershipTab({
 
   return (
     <div className="space-y-5">
+      {/* Datos Editables del Local */}
+      <form
+        onSubmit={handleSaveProfile}
+        className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-5 space-y-3 shadow-xs"
+      >
+        <div>
+          <h3 className="font-extrabold text-sm text-[var(--color-secondary)]">
+            Datos del Comercio
+          </h3>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            Actualizá el nombre visible, dirección, WhatsApp o descripción de tu local.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Nombre del Comercio
+            </label>
+            <input
+              required
+              value={editBizName}
+              onChange={(e) => setEditBizName(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Dirección
+            </label>
+            <input
+              required
+              value={editAddress}
+              onChange={(e) => setEditAddress(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              WhatsApp de consultas
+            </label>
+            <input
+              required
+              value={editWhatsapp}
+              onChange={(e) => setEditWhatsapp(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-3 items-end">
+          <div className="flex-1 w-full">
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Descripción breve
+            </label>
+            <input
+              value={editDesc}
+              onChange={(e) => setEditDesc(e.target.value)}
+              placeholder="Rubros, entregas, medios de pago..."
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--color-secondary)] hover:bg-[var(--color-secondary-dark)] text-white cursor-pointer shrink-0"
+          >
+            Guardar datos del local
+          </button>
+        </div>
+      </form>
+
       {/* Rubros asignados al Comercio */}
       <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-5 space-y-4 shadow-xs">
         <div>

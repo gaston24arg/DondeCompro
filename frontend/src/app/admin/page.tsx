@@ -52,7 +52,22 @@ export default function AdminGlobalPage() {
   const [tab, setTab] = useState<AdminTab>("merchants");
 
   const [merchants, setMerchants] = useState<AdminMerchantSummary[]>([]);
+  const [merchantSearch, setMerchantSearch] = useState("");
+  const [merchantFilter, setMerchantFilter] = useState<"ALL" | "ENABLED" | "PENDING" | "UNPAID">(
+    "ALL"
+  );
   const [consumers, setConsumers] = useState<AdminConsumer[]>([]);
+  const [consumerSearch, setConsumerSearch] = useState("");
+  const [geoQuota, setGeoQuota] = useState<{
+    google_configured: boolean;
+    google_monthly_limit: number;
+    google_used_this_month: number;
+    google_daily_limit: number;
+    google_used_today: number;
+    free_fallback_active: boolean;
+    cache_entries: number;
+    cache_total_hits: number;
+  } | null>(null);
   const [memberships, setMemberships] = useState<MembresiaItem[]>([]);
   const [pricing, setPricing] = useState<MembershipPricing | null>(null);
   const [monthlyInput, setMonthlyInput] = useState("");
@@ -112,6 +127,7 @@ export default function AdminGlobalPage() {
         svcs,
         pendP,
         pendS,
+        geoQ,
       ] = await Promise.all([
         apiFetch<AdminMerchantSummary[]>("/admin/merchants", { merchantId: null }),
         apiFetch<AdminConsumer[]>("/admin/consumers", { merchantId: null }),
@@ -124,10 +140,21 @@ export default function AdminGlobalPage() {
         apiFetch<MasterService[]>("/catalog/services?limit=100", { merchantId: null }),
         apiFetch<MasterProduct[]>("/catalog/admin/products/pending", { merchantId: null }),
         apiFetch<MasterService[]>("/catalog/admin/services/pending", { merchantId: null }),
+        apiFetch<{
+          google_configured: boolean;
+          google_monthly_limit: number;
+          google_used_this_month: number;
+          google_daily_limit: number;
+          google_used_today: number;
+          free_fallback_active: boolean;
+          cache_entries: number;
+          cache_total_hits: number;
+        }>("/geo/quota-status", { merchantId: null }).catch(() => null),
       ]);
 
       setMerchants(mList);
       setConsumers(cList);
+      setGeoQuota(geoQ);
       setMemberships(memList);
       setPricing(priceCfg);
       setMonthlyInput(String(Number(priceCfg.monthly_price)));
@@ -431,6 +458,63 @@ export default function AdminGlobalPage() {
         </div>
       </div>
 
+      {/* KPIs Globales + Monitor de Caché y Cuota Geo */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <p className="text-[11px] font-bold uppercase text-slate-500">Comercios Habilitados</p>
+          <p className="text-2xl font-extrabold text-[var(--color-secondary)] mt-1">
+            {
+              merchants.filter(
+                (m) => m.activo && m.en_funcionamiento && m.approval_status === "APPROVED"
+              ).length
+            }{" "}
+            <span className="text-xs font-semibold text-slate-400">/ {merchants.length}</span>
+          </p>
+          <p className="text-[11px] text-[var(--color-primary)] font-semibold mt-0.5">
+            {pendingMerchantsCount} pendientes de aprobación
+          </p>
+        </div>
+
+        <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <p className="text-[11px] font-bold uppercase text-slate-500">Consumidores</p>
+          <p className="text-2xl font-extrabold text-[var(--color-secondary)] mt-1">
+            {consumers.length}
+          </p>
+          <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+            {consumers.filter((c) => c.email_verified).length} con correo validado
+          </p>
+        </div>
+
+        <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <p className="text-[11px] font-bold uppercase text-slate-500">Recaudado Membresías</p>
+          <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+            {formatARS(
+              memberships
+                .filter((m) => m.status === "PAID" || m.status === "EXPIRED")
+                .reduce((acc, m) => acc + Number(m.amount || 0), 0)
+            )}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {memberships.length} registros históricos
+          </p>
+        </div>
+
+        <div className="bg-[var(--color-secondary)] text-white rounded-2xl p-4 shadow-xs">
+          <p className="text-[11px] font-bold uppercase text-[var(--color-accent)]">
+            Caché Mapas y Cuota Geo
+          </p>
+          <p className="text-2xl font-extrabold mt-1">
+            {geoQuota?.cache_total_hits ?? 0}{" "}
+            <span className="text-xs font-normal text-blue-200">ahorros caché</span>
+          </p>
+          <p className="text-[11px] text-blue-200 mt-0.5">
+            {geoQuota?.google_configured
+              ? `Google: ${geoQuota.google_used_this_month}/${geoQuota.google_monthly_limit} mes`
+              : `Modo Gratuito activo (${geoQuota?.cache_entries ?? 0} dirs en caché)`}
+          </p>
+        </div>
+      </div>
+
       {msg && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm px-4 py-2.5 rounded-xl">
           {msg}
@@ -445,14 +529,37 @@ export default function AdminGlobalPage() {
       {/* TAB 1: COMERCIOS (Aprobaciones, Activo, EnFuncionamiento y Registro de Pago) */}
       {tab === "merchants" && (
         <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-extrabold text-base text-[var(--color-secondary)]">
-              Comercios registrados ({merchants.length})
-            </h2>
-            <p className="text-xs text-[var(--color-text-muted)]">
-              Un comercio solo aparece en la App del Consumidor si está <strong>Aprobado</strong>,{" "}
-              <strong>Activo = Sí</strong> y <strong>EnFuncionamiento = Sí</strong>.
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-extrabold text-base text-[var(--color-secondary)]">
+                Comercios registrados ({merchants.length})
+              </h2>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Un comercio solo aparece en la App del Consumidor si está <strong>Aprobado</strong>,{" "}
+                <strong>Activo = Sí</strong> y <strong>EnFuncionamiento = Sí</strong>.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={merchantSearch}
+                onChange={(e) => setMerchantSearch(e.target.value)}
+                placeholder="Buscar comercio, dueño o ciudad..."
+                className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs w-56"
+              />
+              <select
+                value={merchantFilter}
+                onChange={(e) =>
+                  setMerchantFilter(e.target.value as "ALL" | "ENABLED" | "PENDING" | "UNPAID")
+                }
+                className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold"
+              >
+                <option value="ALL">Todos</option>
+                <option value="ENABLED">Habilitados</option>
+                <option value="PENDING">Pendientes de aprobación</option>
+                <option value="UNPAID">Sin membresía paga</option>
+              </select>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -468,7 +575,30 @@ export default function AdminGlobalPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {merchants.map((m) => (
+                {merchants
+                  .filter((m) => {
+                    const q = merchantSearch.trim().toLowerCase();
+                    if (
+                      q &&
+                      !m.business_name.toLowerCase().includes(q) &&
+                      !(m.owner_name || "").toLowerCase().includes(q) &&
+                      !(m.owner_email || "").toLowerCase().includes(q) &&
+                      !m.city.toLowerCase().includes(q)
+                    ) {
+                      return false;
+                    }
+                    if (merchantFilter === "ENABLED") {
+                      return m.activo && m.en_funcionamiento && m.approval_status === "APPROVED";
+                    }
+                    if (merchantFilter === "PENDING") {
+                      return m.approval_status === "PENDING_APPROVAL";
+                    }
+                    if (merchantFilter === "UNPAID") {
+                      return !m.en_funcionamiento;
+                    }
+                    return true;
+                  })
+                  .map((m) => (
                   <tr key={m.id} className="hover:bg-slate-50/70">
                     <td className="p-2.5">
                       <p className="font-bold text-slate-900">{m.business_name}</p>
@@ -639,9 +769,18 @@ export default function AdminGlobalPage() {
       {/* TAB 2: USUARIOS CONSUMIDORES */}
       {tab === "consumers" && (
         <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
-          <h2 className="font-extrabold text-base text-[var(--color-secondary)]">
-            Usuarios Consumidores ({consumers.length})
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-extrabold text-base text-[var(--color-secondary)]">
+              Usuarios Consumidores ({consumers.length})
+            </h2>
+            <input
+              type="text"
+              value={consumerSearch}
+              onChange={(e) => setConsumerSearch(e.target.value)}
+              placeholder="Buscar consumidor por nombre o email..."
+              className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs w-64"
+            />
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-[var(--color-text-muted)] uppercase">
@@ -654,7 +793,15 @@ export default function AdminGlobalPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {consumers.map((c) => (
+                {consumers
+                  .filter((c) => {
+                    const q = consumerSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      c.full_name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((c) => (
                   <tr key={c.id}>
                     <td className="p-2.5 font-bold">{c.full_name}</td>
                     <td className="p-2.5">{c.email}</td>

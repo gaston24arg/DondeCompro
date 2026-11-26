@@ -157,6 +157,61 @@ async def resend_verification_code(db: AsyncSession, email: str) -> dict[str, st
     }
 
 
+async def request_password_reset(db: AsyncSession, email: str) -> dict[str, str | None]:
+    """Envía código de 6 dígitos para restablecer clave (sin exponer si el email existe)."""
+    user = (await db.execute(select(User).where(User.email == email.lower()))).scalar_one_or_none()
+    if user is None or not user.is_active:
+        return {
+            "message": (
+                "Si el correo está registrado, enviamos un código de 6 dígitos "
+                "para restablecer tu clave."
+            ),
+            "dev_verification_code": None,
+        }
+    code = await _issue_verification_code(db, user)
+    await db.commit()
+    return {
+        "message": "Enviamos un código de 6 dígitos a tu correo para restablecer tu contraseña.",
+        "dev_verification_code": code if settings.ENVIRONMENT == "development" else None,
+    }
+
+
+async def reset_password_with_code(
+    db: AsyncSession, email: str, code: str, new_password: str
+) -> dict[str, str]:
+    user = (await db.execute(select(User).where(User.email == email.lower()))).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El código ingresado es incorrecto o expiró.",
+        )
+
+    code_row = (
+        await db.execute(
+            select(EmailVerificationCode)
+            .where(
+                EmailVerificationCode.user_id == user.id,
+                EmailVerificationCode.code == code,
+                EmailVerificationCode.used_at.is_(None),
+            )
+            .order_by(EmailVerificationCode.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    if code_row is None or code_row.expires_at < datetime.now(UTC):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El código ingresado es incorrecto o expiró.",
+        )
+
+    code_row.used_at = datetime.now(UTC)
+    user.password_hash = hash_password(new_password)
+    user.email_verified = True
+    await db.commit()
+    return {"message": "Contraseña actualizada correctamente. Ya podés iniciar sesión."}
+
+
 async def authenticate_user(db: AsyncSession, data: LoginRequest) -> TokenPairResponse:
     result = await db.execute(select(User).where(User.email == data.email.lower()))
     user = result.scalar_one_or_none()

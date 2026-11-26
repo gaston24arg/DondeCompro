@@ -7,12 +7,14 @@ from app.core.rate_limit import enforce_rate_limit
 from app.modules.auth import service
 from app.modules.auth.models import User
 from app.modules.auth.schemas import (
+    ForgotPasswordRequest,
     LoginRequest,
     OAuthLoginRequest,
     RefreshRequest,
     RegisterRequest,
     RegisterResponse,
     ResendCodeRequest,
+    ResetPasswordRequest,
     TokenPairResponse,
     UserOut,
     VerifyEmailRequest,
@@ -100,6 +102,42 @@ async def refresh(
 ) -> TokenPairResponse:
     await enforce_rate_limit(request, scope="auth_refresh", max_requests=30, window_seconds=300)
     return await service.refresh_tokens(db, payload.refresh_token)
+
+
+@router.post("/forgot-password")
+async def forgot_password(
+    request: Request,
+    payload: ForgotPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str | None]:
+    """Solicita un código de 6 dígitos por correo para restablecer la contraseña."""
+    await enforce_rate_limit(
+        request,
+        scope="auth_forgot_password",
+        max_requests=5,
+        window_seconds=900,
+        identifier=payload.email,
+    )
+    return await service.request_password_reset(db, payload.email)
+
+
+@router.post("/reset-password")
+async def reset_password(
+    request: Request,
+    payload: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Restablece la contraseña validando el código de 6 dígitos enviado al correo."""
+    await enforce_rate_limit(
+        request,
+        scope="auth_reset_password",
+        max_requests=6,
+        window_seconds=900,
+        identifier=payload.email,
+    )
+    return await service.reset_password_with_code(
+        db, email=payload.email, code=payload.code, new_password=payload.new_password
+    )
 
 
 @router.get("/me", response_model=UserOut)
