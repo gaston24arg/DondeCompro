@@ -120,6 +120,7 @@ export default function ConsumerHomePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(null);
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Seguimiento GPS en tiempo real (watchPosition)
   const [isTrackingLive, setIsTrackingLive] = useState(false);
@@ -724,7 +725,10 @@ export default function ConsumerHomePage() {
         return (
           <section className="flex-1 max-w-7xl w-full mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Mapa Interactivo */}
-            <div className="lg:col-span-7 h-[460px] lg:h-[calc(100vh-270px)] lg:sticky lg:top-20">
+            <div
+              ref={mapContainerRef}
+              className="lg:col-span-7 h-[460px] lg:h-[calc(100vh-270px)] lg:sticky lg:top-20"
+            >
               <ConsumerMap
                 centerLat={latitude}
                 centerLon={longitude}
@@ -1043,17 +1047,27 @@ export default function ConsumerHomePage() {
                         <MessageCircle className="w-4 h-4" />
                         {m.show_prices ? "WhatsApp" : "Consultar WhatsApp"}
                       </a>
-                      <a
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${m.latitude},${m.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        title="Abrir ruta en Google Maps"
-                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-[var(--color-secondary)] transition-colors"
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedMerchantId(m.merchant_id);
+                          toastInfo(`Marcando camino a "${m.business_name}" en el mapa.`);
+                          mapContainerRef.current?.scrollIntoView({
+                            behavior: "smooth",
+                            block: "nearest",
+                          });
+                        }}
+                        title="Marcar camino en el mapa de DondeCompro"
+                        className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-[var(--color-secondary)] text-white shadow-xs"
+                            : "bg-blue-50 hover:bg-blue-100 text-[var(--color-secondary)]"
+                        }`}
                       >
                         <Navigation className="w-3.5 h-3.5" />
-                        Cómo llegar
-                      </a>
+                        {isSelected ? "Ruta en mapa" : "Cómo llegar"}
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => {
