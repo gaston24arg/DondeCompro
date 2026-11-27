@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -74,6 +74,7 @@ class ImportPreviewResponse(BaseModel):
     expires_at: datetime
     detected_headers: list[str]
     column_mapping: dict[str, str]
+    sample_raw_rows: list[dict[str, Any]] = Field(default_factory=list)
     options: ImportOptionsSchema
     summary: ImportSummaryOut
     rows: list[ImportPreviewRowOut]
@@ -111,6 +112,7 @@ class ImportHistoryItemOut(BaseModel):
     filename: str
     file_format: str
     status: str
+    user_name: str | None = None
     summary: ImportSummaryOut
     commit_report: dict | None = None
     created_at: datetime

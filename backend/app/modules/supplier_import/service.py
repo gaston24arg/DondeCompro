@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import MerchantContext
+from app.modules.auth.models import User
 from app.modules.catalog.barcode_utils import validate_barcode
 from app.modules.catalog.global_models import GlobalCatalogProduct
 from app.modules.catalog.models import Category, MasterProduct
@@ -334,6 +335,11 @@ async def create_import_preview(
     await db.commit()
     await db.refresh(batch)
 
+    sample_raw = [
+        {k: ("" if v is None else str(v)) for k, v in raw.items()}
+        for raw in parsed.rows[:3]
+    ]
+
     return ImportPreviewResponse(
         batch_id=batch.id,
         status=batch.status,
@@ -342,6 +348,7 @@ async def create_import_preview(
         expires_at=batch.expires_at,
         detected_headers=batch.detected_headers,
         column_mapping=batch.column_mapping,
+        sample_raw_rows=sample_raw,
         options=options,
         summary=summary,
         rows=preview_rows,
@@ -723,30 +730,28 @@ async def list_import_history(
     db: AsyncSession, merchant_id: UUID, limit: int = 30
 ) -> list[ImportHistoryItemOut]:
     rows = (
-        (
-            await db.execute(
-                select(CatalogImportBatch)
-                .where(CatalogImportBatch.merchant_id == merchant_id)
-                .order_by(CatalogImportBatch.created_at.desc())
-                .limit(limit)
-            )
+        await db.execute(
+            select(CatalogImportBatch, User.full_name)
+            .outerjoin(User, User.id == CatalogImportBatch.created_by)
+            .where(CatalogImportBatch.merchant_id == merchant_id)
+            .order_by(CatalogImportBatch.created_at.desc())
+            .limit(limit)
         )
-        .scalars()
-        .all()
-    )
+    ).all()
     return [
         ImportHistoryItemOut(
             batch_id=b.id,
             filename=b.filename,
             file_format=b.file_format,
             status=b.status,
+            user_name=user_name,
             summary=ImportSummaryOut(**b.summary),
             commit_report=b.commit_report,
             created_at=b.created_at,
             committed_at=b.committed_at,
             expires_at=b.expires_at,
         )
-        for b in rows
+        for b, user_name in rows
     ]
 
 

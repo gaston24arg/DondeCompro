@@ -27,6 +27,7 @@ import VendedorPosView from "@/components/VendedorPosView";
 import AnalyticsTab from "@/components/comercio/AnalyticsTab";
 import BulkPriceAdjustmentModal from "@/components/comercio/BulkPriceAdjustmentModal";
 import ConfigMembershipTab from "@/components/comercio/ConfigMembershipTab";
+import SupplierImportModal from "@/components/comercio/SupplierImportModal";
 import MpSetupTab from "@/components/comercio/MpSetupTab";
 import StaffTab from "@/components/comercio/StaffTab";
 import {
@@ -141,6 +142,7 @@ export default function MerchantPortalPage() {
   const [bulkTarget, setBulkTarget] = useState<"PRODUCT" | "SERVICE" | "ALL">("PRODUCT");
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkModalTab, setBulkModalTab] = useState<"new" | "history">("new");
+  const [showSupplierImportModal, setShowSupplierImportModal] = useState(false);
   const [recentBulkUndo, setRecentBulkUndo] = useState<{
     batchId: string;
     affectedCount: number;
@@ -1286,6 +1288,13 @@ export default function MerchantPortalPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setShowSupplierImportModal(true)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-[#072083] hover:bg-[#04134D] text-white shadow-sm cursor-pointer"
+                >
+                  Importar Excel / CSV
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     setBulkModalTab("history");
                     setShowBulkModal(true);
@@ -2132,25 +2141,35 @@ export default function MerchantPortalPage() {
 
         {/* Modal Interactivo de Remarcación Masiva de Precios */}
         {activeMerchant && (
-          <BulkPriceAdjustmentModal
-            open={showBulkModal}
-            initialTab={bulkModalTab}
-            merchantId={activeMerchant.id}
-            merchantName={activeMerchant.business_name}
-            myProducts={myProducts}
-            onClose={() => setShowBulkModal(false)}
-            onCommitted={(batchId, affectedCount, percentage) => {
-              setRecentBulkUndo({ batchId, affectedCount, percentage });
-              setTimeout(() => {
-                setRecentBulkUndo((cur) => (cur?.batchId === batchId ? null : cur));
-              }, 12000);
-              void loadMerchantData(activeMerchant);
-            }}
-            onReverted={() => {
-              setRecentBulkUndo(null);
-              void loadMerchantData(activeMerchant);
-            }}
-          />
+          <>
+            <BulkPriceAdjustmentModal
+              open={showBulkModal}
+              initialTab={bulkModalTab}
+              merchantId={activeMerchant.id}
+              merchantName={activeMerchant.business_name}
+              myProducts={myProducts}
+              onClose={() => setShowBulkModal(false)}
+              onCommitted={(batchId, affectedCount, percentage) => {
+                setRecentBulkUndo({ batchId, affectedCount, percentage });
+                setTimeout(() => {
+                  setRecentBulkUndo((cur) => (cur?.batchId === batchId ? null : cur));
+                }, 12000);
+                void loadMerchantData(activeMerchant);
+              }}
+              onReverted={() => {
+                setRecentBulkUndo(null);
+                void loadMerchantData(activeMerchant);
+              }}
+            />
+            <SupplierImportModal
+              open={showSupplierImportModal}
+              merchantId={activeMerchant.id}
+              merchantName={activeMerchant.business_name}
+              onClose={() => setShowSupplierImportModal(false)}
+              onCommitted={() => void loadMerchantData(activeMerchant)}
+              onGoToStockTab={() => setTab("stock")}
+            />
+          </>
         )}
       </div>
       <ConfirmDialog
