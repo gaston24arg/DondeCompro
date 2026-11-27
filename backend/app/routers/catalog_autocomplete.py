@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.dependencies import require_global_admin
+from app.core.dependencies import require_db_admin_or_global_admin
 from app.core.rate_limit import _get_redis
 from app.core.security import decode_token
 from app.modules.auth.models import MerchantUser, User
@@ -388,7 +388,7 @@ async def admin_list_global_products(
     verified: bool | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> GlobalProductListOut:
     """Listado filtrable de artículos del Catálogo Maestro Global para Mantenimiento Admin."""
@@ -467,7 +467,7 @@ async def admin_list_global_products(
 )
 async def admin_create_global_product(
     payload: GlobalProductCreateIn,
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> GlobalProductOut:
     """Da de alta un artículo global (barcode opcional, único si se informa)."""
@@ -533,7 +533,7 @@ async def admin_create_global_product(
 async def admin_update_global_product(
     product_id: UUID,
     payload: GlobalProductUpdateIn,
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> GlobalProductOut:
     """Edita un artículo del catálogo global (nombre, marca, taxonomía o verificación)."""
@@ -599,7 +599,7 @@ async def admin_update_global_product(
 )
 async def admin_delete_global_product(
     product_id: UUID,
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     prod = (
@@ -616,7 +616,7 @@ async def admin_delete_global_product(
 @router.get("/admin/brands", response_model=list[BrandSummaryOut])
 async def admin_list_brands(
     q: str | None = Query(default=None),
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> list[BrandSummaryOut]:
     """Listado consolidado de marcas en global_catalog_products con conteo de artículos."""
@@ -654,7 +654,7 @@ async def admin_list_brands(
 @router.post("/admin/brands/rename", response_model=BrandRenameOut)
 async def admin_rename_brand(
     payload: BrandRenameIn,
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> BrandRenameOut:
     """Renombra o unifica una marca en todos los artículos del catálogo global."""
@@ -685,7 +685,7 @@ async def admin_rename_brand(
 )
 async def admin_create_taxonomy_rubro(
     payload: TaxonomyRubroCreateIn,
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> TaxonomyRubroOut:
     slug = _slugify(payload.name)
@@ -733,7 +733,7 @@ async def admin_create_taxonomy_rubro(
 async def admin_update_taxonomy_rubro(
     rubro_id: UUID,
     payload: TaxonomyRubroUpdateIn,
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> TaxonomyRubroOut:
     obj = (
@@ -768,7 +768,7 @@ async def admin_update_taxonomy_rubro(
 )
 async def admin_create_taxonomy_category(
     payload: TaxonomyCategoryCreateIn,
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> TaxonomyCategoryOut:
     rubro = (
@@ -808,7 +808,7 @@ async def admin_create_taxonomy_category(
 )
 async def admin_create_taxonomy_subcategory(
     payload: TaxonomySubcategoryCreateIn,
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> TaxonomySubcategoryOut:
     cat = (
@@ -846,7 +846,7 @@ async def admin_create_taxonomy_subcategory(
 )
 async def admin_delete_taxonomy_subcategory(
     subcategory_id: UUID,
-    _: User = Depends(require_global_admin),
+    _: User = Depends(require_db_admin_or_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     obj = (

@@ -127,7 +127,15 @@ export default function AdminGlobalPage() {
     try {
       const profile = await apiFetch<UserProfile>("/auth/me", { merchantId: null });
       setUser(profile);
-      if (profile.global_role !== "GLOBAL_ADMIN") return;
+      if (profile.global_role !== "GLOBAL_ADMIN" && profile.global_role !== "DB_ADMIN") return;
+      const isDbAdminOnly = profile.global_role === "DB_ADMIN";
+      if (isDbAdminOnly) {
+        setTab((prev) =>
+          prev === "consumers" || prev === "memberships" || prev === "payout"
+            ? "maintenance"
+            : prev
+        );
+      }
 
       const [
         mList,
@@ -144,17 +152,33 @@ export default function AdminGlobalPage() {
         geoQ,
         demSum,
       ] = await Promise.all([
-        apiFetch<AdminMerchantSummary[]>("/admin/merchants", { merchantId: null }),
-        apiFetch<AdminConsumer[]>("/admin/consumers", { merchantId: null }),
-        apiFetch<MembresiaItem[]>("/admin/memberships", { merchantId: null }),
-        apiFetch<MembershipPricing>("/memberships/pricing", { merchantId: null }),
-        apiFetch<PlatformPayoutAdmin>("/admin/payout-config", { merchantId: null }),
+        isDbAdminOnly
+          ? apiFetch<AdminMerchantSummary[]>("/dbadmin/merchants", { merchantId: null }).catch(
+              () => []
+            )
+          : apiFetch<AdminMerchantSummary[]>("/admin/merchants", { merchantId: null }),
+        isDbAdminOnly
+          ? Promise.resolve([])
+          : apiFetch<AdminConsumer[]>("/admin/consumers", { merchantId: null }),
+        isDbAdminOnly
+          ? Promise.resolve([])
+          : apiFetch<MembresiaItem[]>("/admin/memberships", { merchantId: null }),
+        isDbAdminOnly
+          ? Promise.resolve(null)
+          : apiFetch<MembershipPricing>("/memberships/pricing", { merchantId: null }),
+        isDbAdminOnly
+          ? Promise.resolve(null)
+          : apiFetch<PlatformPayoutAdmin>("/admin/payout-config", { merchantId: null }),
         apiFetch<Category[]>("/catalog/categories", { merchantId: null }),
         apiFetch<Rubro[]>("/catalog/rubros", { merchantId: null }),
         apiFetch<MasterProduct[]>("/catalog/products?limit=100", { merchantId: null }),
         apiFetch<MasterService[]>("/catalog/services?limit=100", { merchantId: null }),
-        apiFetch<MasterProduct[]>("/catalog/admin/products/pending", { merchantId: null }),
-        apiFetch<MasterService[]>("/catalog/admin/services/pending", { merchantId: null }),
+        isDbAdminOnly
+          ? Promise.resolve([])
+          : apiFetch<MasterProduct[]>("/catalog/admin/products/pending", { merchantId: null }),
+        isDbAdminOnly
+          ? Promise.resolve([])
+          : apiFetch<MasterService[]>("/catalog/admin/services/pending", { merchantId: null }),
         apiFetch<{
           google_configured: boolean;
           google_monthly_limit: number;
@@ -165,11 +189,13 @@ export default function AdminGlobalPage() {
           cache_entries: number;
           cache_total_hits: number;
         }>("/geo/quota-status", { merchantId: null }).catch(() => null),
-        apiFetch<{
-          total_searches_30d: number;
-          top_terms: { term: string; searches_count: number; zero_result_searches: number }[];
-          unmet_terms: { term: string; searches_count: number; zero_result_searches: number }[];
-        }>("/geo/admin/demand-summary", { merchantId: null }).catch(() => null),
+        isDbAdminOnly
+          ? Promise.resolve(null)
+          : apiFetch<{
+              total_searches_30d: number;
+              top_terms: { term: string; searches_count: number; zero_result_searches: number }[];
+              unmet_terms: { term: string; searches_count: number; zero_result_searches: number }[];
+            }>("/geo/admin/demand-summary", { merchantId: null }).catch(() => null),
       ]);
 
       setMerchants(mList);
@@ -177,18 +203,22 @@ export default function AdminGlobalPage() {
       setGeoQuota(geoQ);
       setDemandSummary(demSum);
       setMemberships(memList);
-      setPricing(priceCfg);
-      setMonthlyInput(String(Number(priceCfg.monthly_price)));
-      setAnnualInput(String(Number(priceCfg.annual_price)));
-      setPayoutCfg(payoutData);
-      setPoHolder(payoutData.account_holder_name || "");
-      setPoTaxId(payoutData.tax_id || "");
-      setPoBank(payoutData.bank_name || "");
-      setPoCbu(payoutData.cbu_cvu || "");
-      setPoAlias(payoutData.alias || "");
-      setPoMpEmail(payoutData.mp_collector_email || "");
-      setPoMpPublicKey(payoutData.mp_public_key || "");
-      setPoSupportEmail(payoutData.support_email || "");
+      if (priceCfg) {
+        setPricing(priceCfg);
+        setMonthlyInput(String(Number(priceCfg.monthly_price)));
+        setAnnualInput(String(Number(priceCfg.annual_price)));
+      }
+      if (payoutData) {
+        setPayoutCfg(payoutData);
+        setPoHolder(payoutData.account_holder_name || "");
+        setPoTaxId(payoutData.tax_id || "");
+        setPoBank(payoutData.bank_name || "");
+        setPoCbu(payoutData.cbu_cvu || "");
+        setPoAlias(payoutData.alias || "");
+        setPoMpEmail(payoutData.mp_collector_email || "");
+        setPoMpPublicKey(payoutData.mp_public_key || "");
+        setPoSupportEmail(payoutData.support_email || "");
+      }
       setCategories(cats);
       setRubros(rubrosList);
       setProducts(prods);
@@ -387,15 +417,15 @@ export default function AdminGlobalPage() {
     await loadAll();
   };
 
-  if (!user || user.global_role !== "GLOBAL_ADMIN") {
+  if (!user || (user.global_role !== "GLOBAL_ADMIN" && user.global_role !== "DB_ADMIN")) {
     return (
       <div className="flex-1 flex items-center justify-center p-6">
         <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-8 max-w-md w-full text-center space-y-4">
           <ShieldCheck className="w-12 h-12 text-[var(--color-secondary)] mx-auto" />
-          <h1 className="text-xl font-extrabold">Panel Administrador Global</h1>
+          <h1 className="text-xl font-extrabold">Panel de Administración / DBAdmin</h1>
           <p className="text-sm text-[var(--color-text-muted)]">
-            Se requiere iniciar sesión con una cuenta <strong>GLOBAL_ADMIN</strong> para gestionar
-            comercios, consumidores, membresías y catálogos maestros.
+            Se requiere iniciar sesión con una cuenta <strong>GLOBAL_ADMIN</strong> o{" "}
+            <strong>DB_ADMIN</strong>.
           </p>
           <Link
             href="/login"
@@ -408,6 +438,7 @@ export default function AdminGlobalPage() {
     );
   }
 
+  const isDbAdminOnly = user.global_role === "DB_ADMIN";
   const pendingMerchantsCount = merchants.filter((m) => m.approval_status === "PENDING_APPROVAL").length;
 
   return (
@@ -415,10 +446,12 @@ export default function AdminGlobalPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-[var(--color-secondary)]">
-            Panel de Administración Global
+            {isDbAdminOnly ? "Panel DBAdmin (Base de Datos y Catálogo)" : "Panel de Administración Global"}
           </h1>
           <p className="text-sm text-[var(--color-text-muted)]">
-            Gestión de comercios, aprobaciones, usuarios consumidores, membresías y catálogo maestro.
+            {isDbAdminOnly
+              ? "Gestión integral de comercios, artículos, marcas y rubros (sin acceso a pagos, MP ni tarjetas)."
+              : "Gestión de comercios, aprobaciones, usuarios consumidores, membresías y catálogo maestro."}
           </p>
         </div>
 
@@ -438,29 +471,38 @@ export default function AdminGlobalPage() {
                 badge: 0,
                 icon: MapIcon,
               },
-              { id: "consumers", label: `Consumidores (${consumers.length})`, badge: 0, icon: Users },
-              {
-                id: "memberships",
-                label: `Membresías (${memberships.length})`,
-                badge: 0,
-                icon: CreditCard,
-              },
-              {
-                id: "payout",
-                label: "Cuenta de Cobro",
-                badge: 0,
-                icon: Landmark,
-              },
-              { id: "catalog", label: "Catálogos Maestros", badge: pendingProducts.length + pendingServices.length, icon: Package },
-              { id: "maintenance", label: "Mantenimiento", badge: 0, icon: Wrench },
-            ] as const
+              ...(isDbAdminOnly
+                ? []
+                : [
+                    {
+                      id: "consumers",
+                      label: `Consumidores (${consumers.length})`,
+                      badge: 0,
+                      icon: Users,
+                    },
+                    {
+                      id: "memberships",
+                      label: `Membresías (${memberships.length})`,
+                      badge: 0,
+                      icon: CreditCard,
+                    },
+                    {
+                      id: "payout" as const,
+                      label: "Cuenta de Cobro",
+                      badge: 0,
+                      icon: Landmark,
+                    },
+                  ]),
+              { id: "catalog" as const, label: "Catálogos Maestros", badge: pendingProducts.length + pendingServices.length, icon: Package },
+              { id: "maintenance" as const, label: "Mantenimiento", badge: 0, icon: Wrench },
+            ]
           ).map((item) => {
             const Icon = item.icon;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
+                onClick={() => setTab(item.id as AdminTab)}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   tab === item.id
                     ? "bg-[var(--color-secondary)] text-white"

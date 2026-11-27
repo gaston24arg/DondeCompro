@@ -73,6 +73,21 @@ async def require_global_admin(
     return current_user
 
 
+async def require_db_admin_or_global_admin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """
+    Habilita al Administrador de Base de Datos (DB_ADMIN) y al GLOBAL_ADMIN
+    para gestionar comercios y catálogo sin exponer datos personales de pagos/MP/tarjetas.
+    """
+    if current_user.global_role not in (GlobalRole.DB_ADMIN, GlobalRole.GLOBAL_ADMIN):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Se requiere rol DBAdmin o Administrador Global.",
+        )
+    return current_user
+
+
 async def get_current_merchant_context(
     x_merchant_id: UUID = Header(
         ...,

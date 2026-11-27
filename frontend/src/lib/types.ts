@@ -1,4 +1,4 @@
-export type GlobalRole = "GLOBAL_ADMIN" | "MERCHANT" | "CONSUMER";
+export type GlobalRole = "GLOBAL_ADMIN" | "DB_ADMIN" | "MERCHANT" | "CONSUMER";
 export type OperatingMode = "DIRECTORY" | "POS_FULL";
 export type CategoryScope = "PRODUCT" | "SERVICE" | "BOTH";
 export type AuthProvider = "LOCAL" | "GOOGLE" | "APPLE";

@@ -3,6 +3,7 @@ from enum import StrEnum
 
 class GlobalRole(StrEnum):
     GLOBAL_ADMIN = "GLOBAL_ADMIN"
+    DB_ADMIN = "DB_ADMIN"
     MERCHANT = "MERCHANT"
     CONSUMER = "CONSUMER"
 
