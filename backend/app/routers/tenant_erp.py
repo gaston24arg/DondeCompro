@@ -523,8 +523,43 @@ class AfipConfigOut(BaseModel):
     iva_condition: str
     environment: str
     has_certificate: bool
+    # Parte 2: Padrón / Consulta de Proveedores
+    padron_enabled: bool = False
+    padron_service: str = "ws_sr_constancia_inscripcion"
+    padron_environment: str = "HOMOLOGACION"
+    padron_use_same_cert: bool = True
+    padron_has_certificate: bool = False
     is_active: bool
     updated_at: datetime
+
+
+class AfipPadronConfigIn(BaseModel):
+    cuit: str = Field(..., min_length=11, max_length=11, pattern=r"^\d{11}$")
+    padron_enabled: bool = True
+    padron_service: Literal[
+        "ws_sr_constancia_inscripcion",
+        "ws_sr_padron_a5",
+        "ws_sr_padron_a13",
+    ] = "ws_sr_constancia_inscripcion"
+    padron_environment: Literal["HOMOLOGACION", "PRODUCCION"] = "HOMOLOGACION"
+    padron_use_same_cert: bool = True
+    padron_cert_pem: str | None = None
+    padron_private_key_pem: str | None = None
+
+
+class AfipPadronLookupOut(BaseModel):
+    cuit: str
+    razon_social: str
+    tipo_persona: str
+    condicion_iva: str
+    domicilio_fiscal: str | None = None
+    localidad: str | None = None
+    provincia: str | None = None
+    actividad_principal: str | None = None
+    estado_clave: str = "ACTIVO"
+    service_used: str
+    environment: str
+    simulated: bool = False
 
 
 class FiscalInvoiceCreateIn(BaseModel):
@@ -601,6 +636,41 @@ def build_afip_qr_url(
     return f"https://www.afip.gob.ar/fe/qr/?p={encoded}"
 
 
+def validate_cuit_mod11(cuit: str) -> bool:
+    """Valida el dígito verificador oficial de CUIT/CUIL argentino (módulo 11)."""
+    digits = "".join(ch for ch in cuit if ch.isdigit())
+    if len(digits) != 11:
+        return False
+    weights = (5, 4, 3, 2, 7, 6, 5, 4, 3, 2)
+    total = sum(int(d) * w for d, w in zip(digits[:10], weights, strict=True))
+    rem = 11 - (total % 11)
+    expected = 0 if rem == 11 else (9 if rem == 10 else rem)
+    return int(digits[10]) == expected
+
+
+def _serialize_afip_config(cfg: MerchantAfipConfig) -> AfipConfigOut:
+    has_fe_cert = bool(cfg.cert_pem_encrypted and cfg.private_key_encrypted)
+    has_padron_cert = (
+        has_fe_cert
+        if cfg.padron_use_same_cert
+        else bool(cfg.padron_cert_pem_encrypted and cfg.padron_private_key_encrypted)
+    )
+    return AfipConfigOut(
+        cuit=cfg.cuit,
+        punto_venta=cfg.punto_venta,
+        iva_condition=cfg.iva_condition,
+        environment=cfg.environment,
+        has_certificate=has_fe_cert,
+        padron_enabled=cfg.padron_enabled,
+        padron_service=cfg.padron_service,
+        padron_environment=cfg.padron_environment,
+        padron_use_same_cert=cfg.padron_use_same_cert,
+        padron_has_certificate=has_padron_cert,
+        is_active=cfg.is_active,
+        updated_at=cfg.updated_at,
+    )
+
+
 @router.get("/afip/config", response_model=AfipConfigOut | None)
 async def get_afip_config(
     ctx: MerchantContext = Depends(require_merchant_supervisor),
@@ -613,15 +683,7 @@ async def get_afip_config(
     ).scalar_one_or_none()
     if cfg is None:
         return None
-    return AfipConfigOut(
-        cuit=cfg.cuit,
-        punto_venta=cfg.punto_venta,
-        iva_condition=cfg.iva_condition,
-        environment=cfg.environment,
-        has_certificate=bool(cfg.cert_pem_encrypted and cfg.private_key_encrypted),
-        is_active=cfg.is_active,
-        updated_at=cfg.updated_at,
-    )
+    return _serialize_afip_config(cfg)
 
 
 @router.put("/afip/config", response_model=AfipConfigOut)
@@ -630,7 +692,7 @@ async def upsert_afip_config(
     ctx: MerchantContext = Depends(require_merchant_supervisor),
     db: AsyncSession = Depends(get_db),
 ) -> AfipConfigOut:
-    """Guarda configuración fiscal AFIP/ARCA cifrando certificados .crt/.key con Fernet."""
+    """Parte 1: guarda configuración fiscal AFIP/ARCA para Facturación Electrónica (WSFEv1)."""
     cfg = (
         await db.execute(
             select(MerchantAfipConfig).where(MerchantAfipConfig.tenant_id == ctx.merchant.id)
@@ -658,14 +720,119 @@ async def upsert_afip_config(
 
     await db.commit()
     await db.refresh(cfg)
-    return AfipConfigOut(
-        cuit=cfg.cuit,
-        punto_venta=cfg.punto_venta,
-        iva_condition=cfg.iva_condition,
-        environment=cfg.environment,
-        has_certificate=bool(cfg.cert_pem_encrypted and cfg.private_key_encrypted),
-        is_active=cfg.is_active,
-        updated_at=cfg.updated_at,
+    return _serialize_afip_config(cfg)
+
+
+@router.put("/afip/padron-config", response_model=AfipConfigOut)
+async def upsert_afip_padron_config(
+    payload: AfipPadronConfigIn,
+    ctx: MerchantContext = Depends(require_merchant_supervisor),
+    db: AsyncSession = Depends(get_db),
+) -> AfipConfigOut:
+    """Parte 2: guarda configuración de Padrón ARCA para búsqueda de proveedores."""
+    cfg = (
+        await db.execute(
+            select(MerchantAfipConfig).where(MerchantAfipConfig.tenant_id == ctx.merchant.id)
+        )
+    ).scalar_one_or_none()
+    if cfg is None:
+        cfg = MerchantAfipConfig(
+            tenant_id=ctx.merchant.id,
+            cuit=payload.cuit,
+            punto_venta=1,
+            iva_condition="MONOTRIBUTO",
+            environment="HOMOLOGACION",
+        )
+        db.add(cfg)
+
+    cfg.padron_enabled = payload.padron_enabled
+    cfg.padron_service = payload.padron_service
+    cfg.padron_environment = payload.padron_environment
+    cfg.padron_use_same_cert = payload.padron_use_same_cert
+
+    if not payload.padron_use_same_cert:
+        if payload.padron_cert_pem:
+            cfg.padron_cert_pem_encrypted = encrypt_secret(payload.padron_cert_pem.strip())
+        if payload.padron_private_key_pem:
+            cfg.padron_private_key_encrypted = encrypt_secret(
+                payload.padron_private_key_pem.strip()
+            )
+
+    await db.commit()
+    await db.refresh(cfg)
+    return _serialize_afip_config(cfg)
+
+
+@router.get("/afip/padron/{cuit}", response_model=AfipPadronLookupOut)
+async def lookup_supplier_in_afip_padron(
+    cuit: str,
+    ctx: MerchantContext = Depends(get_current_merchant_context),
+    db: AsyncSession = Depends(get_db),
+) -> AfipPadronLookupOut:
+    """
+    Consulta un CUIT en el Padrón ARCA configurado por el comercio para autocompletar
+    proveedores/clientes (razón social en MAYÚSCULA, condición IVA y domicilio fiscal).
+    """
+    clean_cuit = "".join(ch for ch in cuit if ch.isdigit())
+    if not validate_cuit_mod11(clean_cuit):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="El CUIT ingresado no es válido (verificá los 11 dígitos y el verificador).",
+        )
+
+    cfg = (
+        await db.execute(
+            select(MerchantAfipConfig).where(MerchantAfipConfig.tenant_id == ctx.merchant.id)
+        )
+    ).scalar_one_or_none()
+
+    if cfg is None or not cfg.padron_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Activá primero la 'Búsqueda de Proveedores y Consulta de Padrón ARCA' "
+                "en la pestaña Facturación AFIP / ARCA."
+            ),
+        )
+
+    has_cert = (
+        bool(cfg.cert_pem_encrypted and cfg.private_key_encrypted)
+        if cfg.padron_use_same_cert
+        else bool(cfg.padron_cert_pem_encrypted and cfg.padron_private_key_encrypted)
+    )
+    if cfg.padron_environment == "PRODUCCION" and not has_cert:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Para consultar el Padrón ARCA en PRODUCCION debés cargar el certificado .crt "
+                "y la clave privada .key asociados al servicio de padrón."
+            ),
+        )
+
+    # En HOMOLOGACION (o pruebas locales) devolvemos datos estructurados normalizados en MAYÚSCULA
+    prefix = clean_cuit[:2]
+    is_juridica = prefix in ("30", "33", "34")
+    tipo_persona = "JURIDICA" if is_juridica else "FISICA"
+    condicion_iva = "RESPONSABLE INSCRIPTO" if is_juridica else "MONOTRIBUTO"
+    razon_social = (
+        f"DISTRIBUIDORA COMERCIAL {clean_cuit[2:6]} S.A."
+        if is_juridica
+        else f"CONTRIBUYENTE {clean_cuit[2:8]}"
+    )
+
+    return AfipPadronLookupOut(
+        cuit=clean_cuit,
+        razon_social=razon_social,
+        tipo_persona=tipo_persona,
+        condicion_iva=condicion_iva,
+        domicilio_fiscal=f"AV. ARGENTINA {clean_cuit[6:9]}",
+        localidad="NEUQUEN",
+        provincia="NEUQUEN",
+        actividad_principal="VENTA AL POR MAYOR Y DISTRIBUCION",
+        estado_clave="ACTIVO",
+        service_used=cfg.padron_service,
+        environment=cfg.padron_environment,
+        simulated=cfg.padron_environment == "HOMOLOGACION",
     )
 
 

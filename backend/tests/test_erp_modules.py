@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import httpx
 
-from app.routers.tenant_erp import build_afip_qr_url
+from app.routers.tenant_erp import build_afip_qr_url, validate_cuit_mod11
 
 BASE_URL = os.getenv("TEST_API_BASE_URL", "http://localhost:8000/api/v1")
 
@@ -113,3 +113,33 @@ def test_e2e_erp_customer_accounts_and_afip_homologacion() -> None:
         assert Decimal(inv_data["net_amount"]) == Decimal("1000.00")
         assert Decimal(inv_data["iva_amount"]) == Decimal("210.00")
         assert inv_data["qr_url"].startswith("https://www.afip.gob.ar/fe/qr/?p=")
+
+        # 3. Parte 2 ARCA: Configurar Padrón y consultar CUIT de proveedor
+        assert validate_cuit_mod11("30500010912") is True
+        assert validate_cuit_mod11("30500010919") is False
+
+        pad_cfg = client.put(
+            f"{BASE_URL}/tenant/afip/padron-config",
+            headers=hdr,
+            json={
+                "cuit": "20123456789",
+                "padron_enabled": True,
+                "padron_service": "ws_sr_constancia_inscripcion",
+                "padron_environment": "HOMOLOGACION",
+                "padron_use_same_cert": True,
+            },
+        )
+        assert pad_cfg.status_code == 200, pad_cfg.text
+        assert pad_cfg.json()["padron_enabled"] is True
+
+        # CUIT inválido -> 422
+        bad_cuit = client.get(f"{BASE_URL}/tenant/afip/padron/30500010919", headers=hdr)
+        assert bad_cuit.status_code == 422
+
+        # CUIT válido -> autocompleta razón social en MAYÚSCULA
+        ok_cuit = client.get(f"{BASE_URL}/tenant/afip/padron/30500010912", headers=hdr)
+        assert ok_cuit.status_code == 200, ok_cuit.text
+        pdata = ok_cuit.json()
+        assert pdata["cuit"] == "30500010912"
+        assert pdata["razon_social"] == pdata["razon_social"].upper()
+        assert pdata["condicion_iva"] == "RESPONSABLE INSCRIPTO"

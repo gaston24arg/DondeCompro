@@ -148,6 +148,17 @@ class MerchantAfipConfig(UUIDMixin, Base):
     environment: Mapped[str] = mapped_column(String(16), nullable=False, default="HOMOLOGACION")
     cert_pem_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     private_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Parte 2: Configuración de Padrón ARCA (Búsqueda de Proveedores y Consulta)
+    padron_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    padron_service: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="ws_sr_constancia_inscripcion"
+    )
+    padron_environment: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="HOMOLOGACION"
+    )
+    padron_use_same_cert: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    padron_cert_pem_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    padron_private_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
