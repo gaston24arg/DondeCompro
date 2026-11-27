@@ -21,6 +21,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import BarcodeCameraModal from "@/components/BarcodeCameraModal";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useToast } from "@/components/ToastProvider";
 import VendedorPosView from "@/components/VendedorPosView";
@@ -28,6 +29,12 @@ import AnalyticsTab from "@/components/comercio/AnalyticsTab";
 import BulkPriceAdjustmentModal from "@/components/comercio/BulkPriceAdjustmentModal";
 import ConfigMembershipTab from "@/components/comercio/ConfigMembershipTab";
 import SupplierImportModal from "@/components/comercio/SupplierImportModal";
+import {
+  lookupBarcode,
+  normalizeBarcodeInput,
+  playScanBeep,
+  useBarcodeScanner,
+} from "@/hooks/useBarcodeScanner";
 import MpSetupTab from "@/components/comercio/MpSetupTab";
 import StaffTab from "@/components/comercio/StaffTab";
 import {
@@ -159,6 +166,14 @@ export default function MerchantPortalPage() {
 
   // Carrito POS / Presupuesto
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [posSearch, setPosSearch] = useState("");
+  const [posCameraOpen, setPosCameraOpen] = useState(false);
+  const [posScanNotice, setPosScanNotice] = useState<{
+    type: "global" | "not_found";
+    barcode: string;
+    name?: string;
+    brand?: string | null;
+  } | null>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [payMethod, setPayMethod] = useState<"CASH" | "MP_TRANSFER" | "MP_QR" | "MP_POSNET">(
@@ -512,6 +527,80 @@ export default function MerchantPortalPage() {
       },
     ]);
   };
+
+  const handleOwnerPosScan = useCallback(
+    async (rawCode: string) => {
+      if (!activeMerchant) return;
+      const clean = normalizeBarcodeInput(rawCode);
+      if (!clean) return;
+      setPosScanNotice(null);
+
+      const localMatch = myProducts.find(
+        (p) =>
+          (p.master_ean_barcode && p.master_ean_barcode.toUpperCase() === clean) ||
+          (p.internal_sku && p.internal_sku.toUpperCase() === clean)
+      );
+      if (localMatch) {
+        addToCartProduct(localMatch);
+        playScanBeep("ok");
+        notify(`+1 ${localMatch.master_name.toUpperCase()} (${formatARS(localMatch.sale_price)})`);
+        setPosSearch("");
+        return;
+      }
+
+      try {
+        const res = await lookupBarcode(clean, activeMerchant.id);
+        if (res.found_in_merchant && res.merchant_product) {
+          const mp = res.merchant_product;
+          setCart((prev) => {
+            const key = `P-${mp.merchant_product_id}`;
+            const exists = prev.find((l) => l.key === key);
+            if (exists) {
+              return prev.map((l) => (l.key === key ? { ...l, qty: l.qty + 1 } : l));
+            }
+            return [
+              ...prev,
+              {
+                key,
+                item_kind: "PRODUCT",
+                merchant_product_id: mp.merchant_product_id,
+                name: mp.name.toUpperCase(),
+                qty: 1,
+                unit_price: parseFloat(mp.sale_price || "0"),
+              },
+            ];
+          });
+          playScanBeep("ok");
+          notify(`+1 ${mp.name.toUpperCase()} (${formatARS(mp.sale_price)})`);
+          setPosSearch("");
+          return;
+        }
+        if (res.found_in_global && res.global_product) {
+          playScanBeep("warn");
+          setPosScanNotice({
+            type: "global",
+            barcode: clean,
+            name: res.global_product.canonical_name.toUpperCase(),
+            brand: res.global_product.brand?.toUpperCase() || null,
+          });
+          return;
+        }
+        playScanBeep("warn");
+        setPosScanNotice({ type: "not_found", barcode: clean });
+      } catch (err) {
+        playScanBeep("error");
+        fail(err);
+      }
+    },
+    [activeMerchant, myProducts, notify, fail]
+  );
+
+  useBarcodeScanner({
+    enabled: Boolean(activeMerchant) && tab === "pos" && !posCameraOpen,
+    onScan: (code) => {
+      void handleOwnerPosScan(code);
+    },
+  });
 
   const cartTotal = cart.reduce((acc, l) => acc + l.qty * l.unit_price, 0);
 
@@ -1662,11 +1751,80 @@ export default function MerchantPortalPage() {
             {/* Caja POS */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               <div className="lg:col-span-7 bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 space-y-3">
-                <h3 className="font-bold text-sm text-[var(--color-secondary)]">
-                  Agregar productos o servicios a la venta / presupuesto
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {myProducts.map((p) => (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-bold text-sm text-[var(--color-secondary)]">
+                    Agregar productos o servicios (Lector USB / Cámara / Búsqueda)
+                  </h3>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={posSearch}
+                    onChange={(e) => setPosSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && posSearch.trim()) {
+                        e.preventDefault();
+                        void handleOwnerPosScan(posSearch.trim());
+                      }
+                    }}
+                    placeholder="Escanear con lector USB, escribir EAN o filtrar por nombre..."
+                    className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white focus:outline-none focus:border-[var(--color-secondary)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPosCameraOpen(true)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-[#F85B1A] hover:bg-[#D9480F] text-white cursor-pointer shrink-0"
+                  >
+                    Cámara
+                  </button>
+                </div>
+
+                {posScanNotice && (
+                  <div
+                    className={`rounded-xl p-3 border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                      posScanNotice.type === "global"
+                        ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+                        : "bg-amber-50 border-amber-300 text-amber-900"
+                    }`}
+                  >
+                    <div>
+                      {posScanNotice.type === "global" ? (
+                        <p className="font-bold">
+                          Catálogo Maestro: {posScanNotice.name} (EAN {posScanNotice.barcode})
+                        </p>
+                      ) : (
+                        <p className="font-bold">
+                          Código {posScanNotice.barcode} no encontrado en tu inventario.
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMasterSearch(posScanNotice.barcode);
+                        setPosScanNotice(null);
+                        setTab("catalog");
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#072083] text-white cursor-pointer"
+                    >
+                      Ir a Mi Catálogo
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[460px] overflow-y-auto">
+                  {myProducts
+                    .filter((p) => {
+                      const qPos = posSearch.trim().toLowerCase();
+                      if (!qPos) return true;
+                      return (
+                        p.master_name.toLowerCase().includes(qPos) ||
+                        (p.master_ean_barcode || "").toLowerCase().includes(qPos) ||
+                        (p.internal_sku || "").toLowerCase().includes(qPos)
+                      );
+                    })
+                    .map((p) => (
                     <button
                       key={p.id}
                       type="button"
@@ -2168,6 +2326,12 @@ export default function MerchantPortalPage() {
               onClose={() => setShowSupplierImportModal(false)}
               onCommitted={() => void loadMerchantData(activeMerchant)}
               onGoToStockTab={() => setTab("stock")}
+            />
+            <BarcodeCameraModal
+              open={posCameraOpen}
+              onClose={() => setPosCameraOpen(false)}
+              onDetected={(code) => void handleOwnerPosScan(code)}
+              title="Escanear artículo para la caja POS"
             />
           </>
         )}
