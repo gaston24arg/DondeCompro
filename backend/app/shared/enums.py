@@ -51,6 +51,16 @@ class OperatingMode(StrEnum):
     POS_FULL = "POS_FULL"
 
 
+class BusinessActivity(StrEnum):
+    """Modalidad comercial del local (en MAYÚSCULAS)."""
+
+    VENTA_ARTICULOS = "VENTA_ARTICULOS"
+    SERVICIOS = "SERVICIOS"
+    ARTICULOS_Y_SERVICIOS = "ARTICULOS_Y_SERVICIOS"
+    ALQUILER = "ALQUILER"
+    ALQUILER_Y_SERVICIOS = "ALQUILER_Y_SERVICIOS"
+
+
 class CategoryScope(StrEnum):
     PRODUCT = "PRODUCT"
     SERVICE = "SERVICE"

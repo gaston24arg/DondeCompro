@@ -24,7 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.shared.base_model import TimestampMixin, UUIDMixin
-from app.shared.enums import MerchantApprovalStatus, OperatingMode
+from app.shared.enums import BusinessActivity, MerchantApprovalStatus, OperatingMode
 
 
 class Merchant(UUIDMixin, TimestampMixin, Base):
@@ -47,6 +47,11 @@ class Merchant(UUIDMixin, TimestampMixin, Base):
         SAEnum(OperatingMode, native_enum=False, length=24),
         nullable=False,
         default=OperatingMode.DIRECTORY,
+    )
+    business_activity: Mapped[BusinessActivity] = mapped_column(
+        SAEnum(BusinessActivity, native_enum=False, length=32),
+        nullable=False,
+        default=BusinessActivity.ARTICULOS_Y_SERVICIOS,
     )
     show_prices: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     rating_avg: Mapped[Decimal] = mapped_column(

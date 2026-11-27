@@ -1,5 +1,19 @@
 export type GlobalRole = "GLOBAL_ADMIN" | "DB_ADMIN" | "MERCHANT" | "CONSUMER";
 export type OperatingMode = "DIRECTORY" | "POS_FULL";
+export type BusinessActivity =
+  | "VENTA_ARTICULOS"
+  | "SERVICIOS"
+  | "ARTICULOS_Y_SERVICIOS"
+  | "ALQUILER"
+  | "ALQUILER_Y_SERVICIOS";
+
+export const BUSINESS_ACTIVITY_OPTIONS: { value: BusinessActivity; label: string }[] = [
+  { value: "VENTA_ARTICULOS", label: "Venta de Artículos" },
+  { value: "SERVICIOS", label: "Servicios" },
+  { value: "ARTICULOS_Y_SERVICIOS", label: "Artículos y Servicios" },
+  { value: "ALQUILER", label: "Alquiler" },
+  { value: "ALQUILER_Y_SERVICIOS", label: "Alquiler y Servicios" },
+];
 export type CategoryScope = "PRODUCT" | "SERVICE" | "BOTH";
 export type AuthProvider = "LOCAL" | "GOOGLE" | "APPLE";
 export type MerchantApprovalStatus = "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
@@ -89,6 +103,7 @@ export interface Merchant {
   whatsapp_number: string;
   whatsapp_url: string;
   operating_mode: OperatingMode;
+  business_activity?: BusinessActivity;
   show_prices: boolean;
   rating_avg: string;
   review_count: number;
@@ -358,6 +373,7 @@ export interface AdminMerchantSummary {
   longitude: number;
   whatsapp_number: string;
   operating_mode: OperatingMode;
+  business_activity?: BusinessActivity;
   show_prices: boolean;
   activo: boolean;
   en_funcionamiento: boolean;

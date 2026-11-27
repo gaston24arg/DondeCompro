@@ -16,7 +16,7 @@ class ConsumerSearchRequest(BaseModel):
         max_length=5,
         description="Lista de entre 1 y 5 productos o servicios a consultar simultáneamente",
     )
-    scope: Literal["ALL", "PRODUCT", "SERVICE"] = "ALL"
+    scope: Literal["ALL", "PRODUCT", "SERVICE", "RENTAL"] = "ALL"
     sort_by: Literal["matches", "distance", "rating"] = "matches"
     only_open: bool = False
     timezone: str = "America/Argentina/Buenos_Aires"
@@ -55,6 +55,7 @@ class MatchedOfferingOut(BaseModel):
 class ConsumerMerchantMatchOut(BaseModel):
     merchant_id: UUID
     business_name: str
+    business_activity: str = "ARTICULOS_Y_SERVICIOS"
     slug: str
     address_text: str
     city: str

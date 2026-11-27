@@ -29,6 +29,7 @@ SEARCH_SQL = text(
         SELECT
             m.id,
             m.business_name,
+            m.business_activity,
             m.slug,
             m.address_text,
             m.city,
@@ -47,6 +48,26 @@ SEARCH_SQL = text(
           AND m.activo = TRUE
           AND m.en_funcionamiento = TRUE
           AND m.approval_status = 'APPROVED'
+          AND (
+              :scope = 'ALL'
+              OR (
+                  :scope = 'PRODUCT'
+                  AND m.business_activity IN (
+                      'VENTA_ARTICULOS', 'ARTICULOS_Y_SERVICIOS',
+                      'ALQUILER', 'ALQUILER_Y_SERVICIOS'
+                  )
+              )
+              OR (
+                  :scope = 'SERVICE'
+                  AND m.business_activity IN (
+                      'SERVICIOS', 'ARTICULOS_Y_SERVICIOS', 'ALQUILER_Y_SERVICIOS'
+                  )
+              )
+              OR (
+                  :scope = 'RENTAL'
+                  AND m.business_activity IN ('ALQUILER', 'ALQUILER_Y_SERVICIOS')
+              )
+          )
           AND ST_DWithin(
                 m.location,
                 ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography,
@@ -76,7 +97,7 @@ SEARCH_SQL = text(
         JOIN merchant_products mp ON mp.merchant_id = nm.id
         JOIN master_products p ON p.id = mp.master_product_id
         CROSS JOIN search_terms st
-        WHERE (:scope IN ('ALL', 'PRODUCT'))
+        WHERE (:scope IN ('ALL', 'PRODUCT', 'RENTAL'))
           AND mp.is_available = TRUE
           AND (mp.track_stock = FALSE OR mp.stock_qty > 0)
           AND p.status = 'ACTIVE'
@@ -113,7 +134,7 @@ SEARCH_SQL = text(
         JOIN merchant_services ms ON ms.merchant_id = nm.id
         JOIN master_services s ON s.id = ms.master_service_id
         CROSS JOIN search_terms st
-        WHERE (:scope IN ('ALL', 'SERVICE'))
+        WHERE (:scope IN ('ALL', 'SERVICE', 'RENTAL'))
           AND ms.is_available = TRUE
           AND s.status = 'ACTIVE'
           AND (
@@ -148,6 +169,7 @@ SEARCH_SQL = text(
     SELECT
         nm.id AS merchant_id,
         nm.business_name,
+        nm.business_activity,
         nm.slug,
         nm.address_text,
         nm.city,
@@ -262,6 +284,7 @@ async def search_nearby_merchants(
             ConsumerMerchantMatchOut(
                 merchant_id=mid,
                 business_name=meta["business_name"],
+                business_activity=str(meta.get("business_activity") or "ARTICULOS_Y_SERVICIOS"),
                 slug=meta["slug"],
                 address_text=meta["address_text"],
                 city=meta["city"],

@@ -70,7 +70,7 @@ export default function ConsumerHomePage() {
   const [longitude, setLongitude] = useState(DEFAULT_NEUQUEN_LOCATION.longitude);
   const [locationLabel, setLocationLabel] = useState(DEFAULT_NEUQUEN_LOCATION.label);
   const [radiusMeters, setRadiusMeters] = useState(5000);
-  const [scope, setScope] = useState<"ALL" | "PRODUCT" | "SERVICE">("ALL");
+  const [scope, setScope] = useState<"ALL" | "PRODUCT" | "SERVICE" | "RENTAL">("ALL");
   const [sortBy, setSortBy] = useState<"matches" | "distance" | "rating">("matches");
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyWithPrice, setOnlyWithPrice] = useState(false);
@@ -140,7 +140,7 @@ export default function ConsumerHomePage() {
       customQueries?: string[],
       customSort?: "matches" | "distance" | "rating",
       customRadius?: number,
-      customScope?: "ALL" | "PRODUCT" | "SERVICE",
+      customScope?: "ALL" | "PRODUCT" | "SERVICE" | "RENTAL",
       customOnlyOpen?: boolean,
       customCoords?: { lat: number; lon: number }
     ) => {
@@ -595,19 +595,32 @@ export default function ConsumerHomePage() {
                 <option value={25000} className="text-slate-900">Radio: 25 km</option>
               </select>
 
-              <select
-                value={scope}
-                onChange={(e) => {
-                  const val = e.target.value as "ALL" | "PRODUCT" | "SERVICE";
-                  setScope(val);
-                  runSearch(undefined, undefined, undefined, val);
-                }}
-                className="bg-white/10 text-white border border-white/20 rounded-lg px-2.5 py-1.5 focus:outline-none"
-              >
-                <option value="ALL" className="text-slate-900">Productos y Servicios</option>
-                <option value="PRODUCT" className="text-slate-900">Solo Productos</option>
-                <option value="SERVICE" className="text-slate-900">Solo Servicios</option>
-              </select>
+              <div className="inline-flex rounded-lg bg-white/10 border border-white/20 p-0.5">
+                {(
+                  [
+                    { id: "ALL", label: "Todo" },
+                    { id: "PRODUCT", label: "Artículos" },
+                    { id: "SERVICE", label: "Servicios" },
+                    { id: "RENTAL", label: "Alquiler" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setScope(opt.id);
+                      runSearch(undefined, undefined, undefined, opt.id);
+                    }}
+                    className={`px-2.5 py-1 rounded-md font-bold transition-colors cursor-pointer ${
+                      scope === opt.id
+                        ? "bg-[var(--color-primary)] text-white"
+                        : "text-blue-100 hover:bg-white/10"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
 
               <label className="inline-flex items-center gap-1.5 bg-white/10 border border-white/20 rounded-lg px-2.5 py-1.5 cursor-pointer">
                 <input

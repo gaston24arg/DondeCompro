@@ -48,7 +48,11 @@ import {
 import { downloadCsv } from "@/lib/csv";
 import { geocodeExactAddress } from "@/lib/locations";
 import { buildReceiptWhatsAppUrl, printSaleReceipt } from "@/lib/receipt";
-import { UNIT_TYPE_OPTIONS } from "@/lib/types";
+import {
+  BUSINESS_ACTIVITY_OPTIONS,
+  UNIT_TYPE_OPTIONS,
+  type BusinessActivity,
+} from "@/lib/types";
 import type {
   EarningsOverview,
   MasterProduct,
@@ -137,6 +141,8 @@ export default function MerchantPortalPage() {
   const [newLon, setNewLon] = useState("-68.0591");
   const [newWhatsapp, setNewWhatsapp] = useState("+5492994550000");
   const [newMode, setNewMode] = useState<"DIRECTORY" | "POS_FULL">("POS_FULL");
+  const [newBusinessActivity, setNewBusinessActivity] =
+    useState<BusinessActivity>("ARTICULOS_Y_SERVICIOS");
   const [newShowPrices, setNewShowPrices] = useState(true);
 
   // Selección rápida desde catálogo maestro
@@ -339,6 +345,7 @@ export default function MerchantPortalPage() {
           longitude: parseFloat(newLon),
           whatsapp_number: newWhatsapp,
           operating_mode: newMode,
+          business_activity: newBusinessActivity,
           show_prices: newShowPrices,
           rubro_ids: newRubroIds,
           hours: [
@@ -1270,6 +1277,17 @@ export default function MerchantPortalPage() {
               >
                 <option value="POS_FULL">Modo Stock-Ventas (POS + MP)</option>
                 <option value="DIRECTORY">Modo Directorio Simple</option>
+              </select>
+              <select
+                value={newBusinessActivity}
+                onChange={(e) => setNewBusinessActivity(e.target.value as BusinessActivity)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              >
+                {BUSINESS_ACTIVITY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    Actividad: {opt.label}
+                  </option>
+                ))}
               </select>
               <label className="flex items-center gap-2 text-sm px-2">
                 <input

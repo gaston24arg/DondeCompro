@@ -35,9 +35,13 @@ export default function LoginPage() {
   const redirectByRole = async () => {
     try {
       const profile = await apiFetch<UserProfile>("/auth/me", { merchantId: null });
-      if (profile.global_role === "GLOBAL_ADMIN") router.push("/admin");
-      else if (profile.global_role === "MERCHANT") router.push("/comercio");
-      else router.push("/");
+      if (profile.global_role === "GLOBAL_ADMIN" || profile.global_role === "DB_ADMIN") {
+        router.push("/admin");
+      } else if (profile.global_role === "MERCHANT") {
+        router.push("/comercio");
+      } else {
+        router.push("/");
+      }
     } catch {
       router.push("/");
     }

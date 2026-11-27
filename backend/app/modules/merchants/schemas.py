@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 from app.modules.catalog.schemas import RubroOut
 from app.services.content_moderation import assert_clean_text
 from app.shared.enums import (
+    BusinessActivity,
     MerchantApprovalStatus,
     MerchantRole,
     OperatingMode,
@@ -52,6 +53,7 @@ class MerchantCreate(BaseModel):
     longitude: float = Field(ge=-180.0, le=180.0)
     whatsapp_number: str = Field(min_length=6, max_length=32)
     operating_mode: OperatingMode = OperatingMode.DIRECTORY
+    business_activity: BusinessActivity = BusinessActivity.ARTICULOS_Y_SERVICIOS
     show_prices: bool = True
     rubro_ids: list[UUID] = Field(
         default_factory=list, description="Uno o más rubros asignados al comercio"
@@ -75,6 +77,7 @@ class MerchantUpdate(BaseModel):
     longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
     whatsapp_number: str | None = Field(default=None, min_length=6, max_length=32)
     operating_mode: OperatingMode | None = None
+    business_activity: BusinessActivity | None = None
     show_prices: bool | None = None
     vendedor_can_see_daily_earnings: bool | None = None
     vendedor_can_see_monthly_earnings: bool | None = None
@@ -100,6 +103,7 @@ class MerchantOut(BaseModel):
     whatsapp_number: str
     whatsapp_url: str
     operating_mode: OperatingMode
+    business_activity: BusinessActivity
     show_prices: bool
     rating_avg: Decimal
     review_count: int
