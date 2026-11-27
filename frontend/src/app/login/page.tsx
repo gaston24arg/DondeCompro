@@ -630,6 +630,13 @@ export default function LoginPage() {
           </p>
           <button
             type="button"
+            onClick={() => quickLogin("cliente@dondecompro.app", "Cliente1234!", "/")}
+            className="w-full py-1.5 rounded-lg text-xs font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-900 cursor-pointer"
+          >
+            Usuario Cliente (cliente@dondecompro.app / Cliente1234!)
+          </button>
+          <button
+            type="button"
             onClick={() => quickLogin("vecino.nqn@dondecompro.app", "Neuquen1234!", "/")}
             className="w-full py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 cursor-pointer"
           >
@@ -648,6 +655,13 @@ export default function LoginPage() {
             className="w-full py-1.5 rounded-lg text-xs font-semibold bg-orange-50 hover:bg-orange-100 text-[var(--color-primary)] cursor-pointer"
           >
             Demo Comercio (comercio.nqn@dondecompro.app)
+          </button>
+          <button
+            type="button"
+            onClick={() => quickLogin("dbadmin@dondecompro.app", "DbAdmin1234!", "/admin")}
+            className="w-full py-1.5 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-[#072083] cursor-pointer"
+          >
+            Demo DBAdmin (dbadmin@dondecompro.app / DbAdmin1234!)
           </button>
           <button
             type="button"
