@@ -28,6 +28,7 @@ import VendedorPosView from "@/components/VendedorPosView";
 import AnalyticsTab from "@/components/comercio/AnalyticsTab";
 import BulkPriceAdjustmentModal from "@/components/comercio/BulkPriceAdjustmentModal";
 import ConfigMembershipTab from "@/components/comercio/ConfigMembershipTab";
+import ErpTab from "@/components/comercio/ErpTab";
 import KardexTab from "@/components/comercio/KardexTab";
 import SupplierImportModal from "@/components/comercio/SupplierImportModal";
 import {
@@ -80,6 +81,7 @@ type TabId =
   | "stock"
   | "pos"
   | "quotes"
+  | "erp"
   | "analytics"
   | "mp_setup"
   | "staff";
@@ -1067,6 +1069,7 @@ export default function MerchantPortalPage() {
               { id: "pos", label: "POS y Ventas", icon: ShoppingCart, posOnly: true },
               { id: "stock", label: "Stock y Kardex", icon: Boxes, posOnly: true },
               { id: "quotes", label: "Presupuestos", icon: FileText, posOnly: true },
+              { id: "erp", label: "Compras, Ctas Ctes y ARCA", icon: CreditCard, posOnly: false },
               { id: "analytics", label: "Estadísticas y Radar", icon: BarChart3, posOnly: true },
               { id: "mp_setup", label: "Configurar Mercado Pago", icon: QrCode, posOnly: true },
               { id: "staff", label: "Equipo (Sub-usuarios)", icon: Users, posOnly: false },
@@ -2134,6 +2137,15 @@ export default function MerchantPortalPage() {
             merchantSlug={activeMerchant.slug}
             products={myProducts}
             onAdjusted={() => loadMerchantData(activeMerchant)}
+          />
+        )}
+
+        {/* TAB ERP: COMPRAS A PROVEEDORES, CUENTAS CORRIENTES Y AFIP/ARCA */}
+        {activeMerchant && tab === "erp" && (
+          <ErpTab
+            merchantId={activeMerchant.id}
+            products={myProducts}
+            onRefreshInventory={() => loadMerchantData(activeMerchant)}
           />
         )}
 

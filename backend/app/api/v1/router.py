@@ -16,8 +16,10 @@ from app.modules.sales.router import router as sales_router
 from app.modules.subscriptions.router import router as subscriptions_router
 from app.modules.supplier_import.router import router as supplier_import_router
 from app.routers.catalog_autocomplete import router as catalog_autocomplete_router
+from app.routers.consumer_feedback import router as consumer_feedback_router
 from app.routers.dbadmin import router as dbadmin_router
 from app.routers.moderation import router as moderation_router
+from app.routers.tenant_erp import router as tenant_erp_router
 from app.routers.tenant_kardex import router as tenant_kardex_router
 from app.routers.tenant_price_adjustments import router as tenant_price_adjustments_router
 
@@ -30,6 +32,8 @@ api_router.include_router(tenant_price_adjustments_router)
 api_router.include_router(tenant_kardex_router)
 api_router.include_router(moderation_router)
 api_router.include_router(dbadmin_router)
+api_router.include_router(consumer_feedback_router)
+api_router.include_router(tenant_erp_router)
 api_router.include_router(merchants_router)
 api_router.include_router(inventory_router)
 api_router.include_router(pos_inventory_router)

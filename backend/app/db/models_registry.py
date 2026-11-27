@@ -8,7 +8,16 @@ from app.modules.catalog.global_models import (
     GlobalCatalogProduct,
 )
 from app.modules.catalog.models import Category, MasterProduct, MasterService, Rubro
-from app.modules.geo.models import GeocodingCache, SearchDemandLog
+from app.modules.geo.models import GeocodingCache, SearchDemandLog, SearchFeedbackLog
+from app.modules.inventory.erp_models import (
+    CustomerAccount,
+    CustomerAccountMovement,
+    FiscalInvoice,
+    MerchantAfipConfig,
+    Supplier,
+    SupplierPurchase,
+    SupplierPurchaseItem,
+)
 from app.modules.inventory.kardex_models import KardexMovement
 from app.modules.inventory.models import (
     MerchantProduct,
@@ -53,6 +62,13 @@ __all__ = [
     "MerchantProduct",
     "MerchantService",
     "KardexMovement",
+    "Supplier",
+    "SupplierPurchase",
+    "SupplierPurchaseItem",
+    "CustomerAccount",
+    "CustomerAccountMovement",
+    "MerchantAfipConfig",
+    "FiscalInvoice",
     "StockMovement",
     "PriceUpdateLog",
     "PriceAdjustmentBatch",
@@ -73,5 +89,6 @@ __all__ = [
     "MerchantSubscription",
     "GeocodingCache",
     "SearchDemandLog",
+    "SearchFeedbackLog",
     "CatalogImportBatch",
 ]
