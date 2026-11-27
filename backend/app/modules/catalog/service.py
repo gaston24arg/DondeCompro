@@ -201,13 +201,16 @@ async def list_master_products(
     if rubro_ids:
         stmt = stmt.where(MasterProduct.rubro_id.in_(rubro_ids))
     if q and q.strip():
-        term = q.strip()
+        term = q.strip().upper()
         ts_query = func.plainto_tsquery("spanish", func.unaccent(term))
         like_pattern = f"%{term}%"
         stmt = stmt.where(
             or_(
                 MasterProduct.search_vector.op("@@")(ts_query),
                 func.unaccent(MasterProduct.name).ilike(func.unaccent(like_pattern)),
+                func.unaccent(func.coalesce(MasterProduct.brand, "")).ilike(
+                    func.unaccent(like_pattern)
+                ),
                 MasterProduct.ean_barcode == term,
             )
         )

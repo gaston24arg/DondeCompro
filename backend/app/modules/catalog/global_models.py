@@ -92,7 +92,7 @@ class GlobalCatalogProduct(UUIDMixin, TimestampMixin, Base):
         ),
     )
 
-    barcode: Mapped[str] = mapped_column(String(20), unique=True, nullable=False, index=True)
+    barcode: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True, index=True)
     canonical_name: Mapped[str] = mapped_column(String(255), nullable=False)
     brand: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
 

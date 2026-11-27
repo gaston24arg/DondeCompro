@@ -3,7 +3,9 @@
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from app.shared.utils import normalize_barcode_or_none, normalize_upper
 
 
 class TaxonomyNodeOut(BaseModel):
@@ -38,7 +40,7 @@ class TaxonomyTreeOut(BaseModel):
 
 class GlobalProductOut(BaseModel):
     id: UUID
-    barcode: str
+    barcode: str | None = None
     canonical_name: str
     brand: str | None = None
     presentation: str | None = None
@@ -93,7 +95,7 @@ class GlobalProductListOut(BaseModel):
 
 
 class GlobalProductCreateIn(BaseModel):
-    barcode: str
+    barcode: str | None = None
     canonical_name: str
     brand: str | None = None
     rubro_id: UUID | None = None
@@ -104,8 +106,19 @@ class GlobalProductCreateIn(BaseModel):
     source: str = "manual_verified"
     is_verified: bool = True
 
+    @field_validator("canonical_name", "brand", "presentation", mode="before")
+    @classmethod
+    def _upper_fields(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
+    @field_validator("barcode", mode="before")
+    @classmethod
+    def _norm_barcode(cls, v: object) -> object:
+        return normalize_barcode_or_none(v) if isinstance(v, str) else v
+
 
 class GlobalProductUpdateIn(BaseModel):
+    barcode: str | None = None
     canonical_name: str | None = None
     brand: str | None = None
     rubro_id: UUID | None = None
@@ -114,6 +127,16 @@ class GlobalProductUpdateIn(BaseModel):
     presentation: str | None = None
     image_url: str | None = None
     is_verified: bool | None = None
+
+    @field_validator("canonical_name", "brand", "presentation", mode="before")
+    @classmethod
+    def _upper_fields(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
+    @field_validator("barcode", mode="before")
+    @classmethod
+    def _norm_barcode(cls, v: object) -> object:
+        return normalize_barcode_or_none(v) if isinstance(v, str) else v
 
 
 class BrandSummaryOut(BaseModel):
@@ -125,6 +148,11 @@ class BrandSummaryOut(BaseModel):
 class BrandRenameIn(BaseModel):
     old_brand: str
     new_brand: str
+
+    @field_validator("new_brand", mode="before")
+    @classmethod
+    def _upper_new_brand(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
 
 
 class BrandRenameOut(BaseModel):
@@ -138,6 +166,11 @@ class TaxonomyRubroCreateIn(BaseModel):
     icon: str | None = None
     sort_order: int = 100
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _upper_name(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
 
 class TaxonomyRubroUpdateIn(BaseModel):
     name: str | None = None
@@ -145,14 +178,29 @@ class TaxonomyRubroUpdateIn(BaseModel):
     sort_order: int | None = None
     is_active: bool | None = None
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _upper_name(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
 
 class TaxonomyCategoryCreateIn(BaseModel):
     rubro_id: UUID
     name: str
     sort_order: int = 100
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _upper_name(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
 
 class TaxonomySubcategoryCreateIn(BaseModel):
     category_id: UUID
     name: str
     sort_order: int = 100
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _upper_name(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v

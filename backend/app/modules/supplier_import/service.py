@@ -64,20 +64,8 @@ _LOWER_WORDS = {
 def _clean_title(raw: str | None) -> str | None:
     if not raw:
         return None
-    txt = re.sub(r"\s+", " ", raw.strip())
-    if not txt:
-        return None
-    words = txt.split(" ")
-    out: list[str] = []
-    for idx, w in enumerate(words):
-        up = w.upper()
-        if up in _PRESERVE_UPPER:
-            out.append(up)
-        elif idx > 0 and w.lower() in _LOWER_WORDS:
-            out.append(w.lower())
-        else:
-            out.append(w.capitalize())
-    return " ".join(out)[:200]
+    txt = re.sub(r"\s+", " ", raw.strip()).upper()
+    return txt[:200] if txt else None
 
 
 def _extract_str(row: dict[str, Any], col: str | None) -> str | None:

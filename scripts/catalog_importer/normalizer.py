@@ -79,10 +79,9 @@ def normalize_presentation(raw: str | None) -> str | None:
         return f"{num}{unit}"
 
     normalized = _UNIT_RE.sub(_repl, text)
-    # Normalizar 'A4 X 84 hojas' -> 'A4 x 84 hojas'
-    normalized = re.sub(r"(?i)\b(a[345])\b", lambda m: m.group(1).upper(), normalized)
-    normalized = re.sub(r"(?i)\bx\s*(\d+)", r"x \1", normalized)
-    return normalized[:50]
+    # Normalizar 'A4 X 84 hojas' -> todo en MAYÚSCULAS (Regla global 1)
+    normalized = re.sub(r"(?i)\bx\s*(\d+)", r"X \1", normalized)
+    return normalized.upper()[:50]
 
 
 def smart_title_case(raw: str | None) -> str:
@@ -130,7 +129,7 @@ def normalize_brand(raw: str | None) -> str | None:
     first = raw.split(",")[0].strip()
     if not first:
         return None
-    return smart_title_case(first)[:100]
+    return re.sub(r"\s+", " ", first).upper()[:100]
 
 
 def build_canonical_name(
@@ -138,14 +137,14 @@ def build_canonical_name(
     brand: str | None = None,
     presentation: str | None = None,
 ) -> str:
-    """Construye nombre canónico limpio: Tipo + Marca + Variedad/Sabor + Presentación."""
-    base = smart_title_case(raw_name)
+    """Construye nombre canónico limpio en MAYÚSCULAS (Regla global 1)."""
+    base = re.sub(r"\s+", " ", smart_title_case(raw_name)).upper()
     norm_brand = normalize_brand(brand)
     norm_pres = normalize_presentation(presentation)
 
-    if norm_brand and norm_brand.lower() not in base.lower():
+    if norm_brand and norm_brand not in base:
         base = f"{base} {norm_brand}"
-    if norm_pres and norm_pres.lower() not in base.lower():
+    if norm_pres and norm_pres not in base:
         base = f"{base} {norm_pres}"
 
-    return re.sub(r"\s+", " ", base).strip()[:255]
+    return re.sub(r"\s+", " ", base).strip().upper()[:255]

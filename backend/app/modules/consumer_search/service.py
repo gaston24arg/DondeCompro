@@ -84,6 +84,7 @@ SEARCH_SQL = text(
               p.ean_barcode = st.raw_term
               OR p.search_vector @@ st.ts_q
               OR unaccent(lower(p.name)) LIKE '%' || st.norm_term || '%'
+              OR unaccent(lower(COALESCE(p.brand, ''))) LIKE '%' || st.norm_term || '%'
               OR similarity(unaccent(lower(p.name)), st.norm_term) > 0.30
           )
     ),

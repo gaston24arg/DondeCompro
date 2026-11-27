@@ -207,18 +207,22 @@ async def search_global_catalog(
     limit: int = Query(default=15, ge=1, le=50),
     db: AsyncSession = Depends(get_db),
 ) -> CatalogSearchResponse:
-    """Búsqueda híbrida: prefijo exacto de código de barras o similitud trigram (pg_trgm)."""
-    term = q.strip()
+    """Búsqueda híbrida: prefijo EAN o similitud trigram (pg_trgm + unaccent)."""
+    term = q.strip().upper()
     is_numeric = term.isdigit()
 
-    name_sim = func.similarity(GlobalCatalogProduct.canonical_name, term)
-    brand_sim = func.coalesce(func.similarity(GlobalCatalogProduct.brand, term), literal(0.0))
+    unacc_term = func.unaccent(literal(term))
+    unacc_name = func.unaccent(func.upper(GlobalCatalogProduct.canonical_name))
+    unacc_brand = func.unaccent(func.upper(func.coalesce(GlobalCatalogProduct.brand, literal(""))))
+
+    name_sim = func.similarity(unacc_name, unacc_term)
+    brand_sim = func.similarity(unacc_brand, unacc_term)
     best_sim = func.greatest(name_sim, brand_sim)
 
     exact_rank = case(
         (GlobalCatalogProduct.barcode == term, 3),
         (GlobalCatalogProduct.barcode.startswith(term), 2),
-        (GlobalCatalogProduct.canonical_name.ilike(f"%{term}%"), 1),
+        (unacc_name.ilike(func.concat("%", unacc_term, "%")), 1),
         else_=0,
     )
 
@@ -242,14 +246,14 @@ async def search_global_catalog(
         stmt = stmt.where(
             or_(
                 GlobalCatalogProduct.barcode.startswith(term),
-                GlobalCatalogProduct.canonical_name.ilike(f"%{term}%"),
+                unacc_name.ilike(func.concat("%", unacc_term, "%")),
             )
         )
     else:
         stmt = stmt.where(
             or_(
-                GlobalCatalogProduct.canonical_name.ilike(f"%{term}%"),
-                GlobalCatalogProduct.brand.ilike(f"%{term}%"),
+                unacc_name.ilike(func.concat("%", unacc_term, "%")),
+                unacc_brand.ilike(func.concat("%", unacc_term, "%")),
                 name_sim >= 0.18,
                 brand_sim >= 0.25,
             )
@@ -377,12 +381,17 @@ async def admin_list_global_products(
     """Listado filtrable de artículos del Catálogo Maestro Global para Mantenimiento Admin."""
     filters = []
     if q and q.strip():
-        term = q.strip()
+        term = q.strip().upper()
+        unacc_term = func.unaccent(literal(term))
         filters.append(
             or_(
                 GlobalCatalogProduct.barcode.ilike(f"%{term}%"),
-                GlobalCatalogProduct.canonical_name.ilike(f"%{term}%"),
-                GlobalCatalogProduct.brand.ilike(f"%{term}%"),
+                func.unaccent(func.upper(GlobalCatalogProduct.canonical_name)).ilike(
+                    func.concat("%", unacc_term, "%")
+                ),
+                func.unaccent(
+                    func.upper(func.coalesce(GlobalCatalogProduct.brand, literal("")))
+                ).ilike(func.concat("%", unacc_term, "%")),
             )
         )
     if rubro_id is not None:
@@ -392,7 +401,10 @@ async def admin_list_global_products(
     if subcategory_id is not None:
         filters.append(GlobalCatalogProduct.subcategory_id == subcategory_id)
     if brand is not None and brand.strip():
-        filters.append(func.lower(GlobalCatalogProduct.brand) == brand.strip().lower())
+        filters.append(
+            func.unaccent(func.upper(func.coalesce(GlobalCatalogProduct.brand, literal(""))))
+            == func.unaccent(literal(brand.strip().upper()))
+        )
     if verified is not None:
         filters.append(GlobalCatalogProduct.is_verified.is_(verified))
 
@@ -437,36 +449,40 @@ async def admin_create_global_product(
     _: User = Depends(require_global_admin),
     db: AsyncSession = Depends(get_db),
 ) -> GlobalProductOut:
-    """Da de alta un artículo nuevo en global_catalog_products validando GS1."""
-    check = validate_barcode(payload.barcode)
-    if not check.is_valid:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=check.reason or "Código de barras inválido.",
-        )
-
-    dup = (
-        await db.execute(
-            select(GlobalCatalogProduct.id).where(
-                GlobalCatalogProduct.barcode == check.normalized
+    """Da de alta un artículo global (barcode opcional, único si se informa)."""
+    normalized_barcode: str | None = None
+    if payload.barcode is not None:
+        check = validate_barcode(payload.barcode)
+        if not check.is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=check.reason or "Código de barras inválido.",
             )
-        )
-    ).scalar_one_or_none()
-    if dup is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Ya existe un artículo global con el código {check.normalized}.",
-        )
+        normalized_barcode = check.normalized
+        dup = (
+            await db.execute(
+                select(GlobalCatalogProduct.canonical_name).where(
+                    GlobalCatalogProduct.barcode == normalized_barcode
+                )
+            )
+        ).scalar_one_or_none()
+        if dup is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Ya existe un artículo global con el código {normalized_barcode}: {dup}."
+                ),
+            )
 
     prod = GlobalCatalogProduct(
-        barcode=check.normalized,
-        canonical_name=payload.canonical_name.strip(),
-        brand=payload.brand.strip() if payload.brand and payload.brand.strip() else None,
+        barcode=normalized_barcode,
+        canonical_name=payload.canonical_name.strip().upper(),
+        brand=payload.brand.strip().upper() if payload.brand and payload.brand.strip() else None,
         rubro_id=payload.rubro_id,
         category_id=payload.category_id,
         subcategory_id=payload.subcategory_id,
         presentation=(
-            payload.presentation.strip()
+            payload.presentation.strip().upper()
             if payload.presentation and payload.presentation.strip()
             else None
         ),
@@ -508,8 +524,35 @@ async def admin_update_global_product(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artículo no encontrado.")
 
     data = payload.model_dump(exclude_unset=True)
+    if "barcode" in data:
+        new_bc = data["barcode"]
+        if new_bc is not None:
+            check = validate_barcode(new_bc)
+            if not check.is_valid:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=check.reason or "Código de barras inválido.",
+                )
+            dup = (
+                await db.execute(
+                    select(GlobalCatalogProduct.canonical_name).where(
+                        GlobalCatalogProduct.barcode == check.normalized,
+                        GlobalCatalogProduct.id != prod.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if dup is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        f"Ya existe otro artículo con el código {check.normalized}: {dup}."
+                    ),
+                )
+            data["barcode"] = check.normalized
     for field, val in data.items():
-        if isinstance(val, str):
+        if isinstance(val, str) and field in ("canonical_name", "brand", "presentation"):
+            val = val.strip().upper() or None
+        elif isinstance(val, str):
             val = val.strip() or None
         setattr(prod, field, val)
 
@@ -568,7 +611,12 @@ async def admin_list_brands(
         .order_by(func.count(GlobalCatalogProduct.id).desc(), GlobalCatalogProduct.brand.asc())
     )
     if q and q.strip():
-        stmt = stmt.where(GlobalCatalogProduct.brand.ilike(f"%{q.strip()}%"))
+        unacc_q = func.unaccent(literal(q.strip().upper()))
+        stmt = stmt.where(
+            func.unaccent(func.upper(GlobalCatalogProduct.brand)).ilike(
+                func.concat("%", unacc_q, "%")
+            )
+        )
 
     rows = (await db.execute(stmt)).all()
     return [

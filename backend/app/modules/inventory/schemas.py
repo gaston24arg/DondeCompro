@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.shared.enums import (
     PriceUpdateReason,
@@ -12,6 +12,7 @@ from app.shared.enums import (
     StockReferenceType,
     UnitMeasure,
 )
+from app.shared.utils import normalize_barcode_or_none, normalize_upper
 
 
 class QuickCreateProductRequest(BaseModel):
@@ -27,6 +28,16 @@ class QuickCreateProductRequest(BaseModel):
     stock_qty: Decimal = Field(default=Decimal("0.000"), ge=0)
     min_stock_alert: Decimal = Field(default=Decimal("0.000"), ge=0)
     synonyms: list[str] = Field(default_factory=list)
+
+    @field_validator("name", "brand", mode="before")
+    @classmethod
+    def _upper_fields(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
+    @field_validator("ean_barcode", mode="before")
+    @classmethod
+    def _norm_ean(cls, v: object) -> object:
+        return normalize_barcode_or_none(v) if isinstance(v, str) else v
 
 
 class MerchantProductSelectIn(BaseModel):

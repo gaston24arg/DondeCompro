@@ -44,7 +44,7 @@ interface TaxonomyTree {
 
 interface GlobalProduct {
   id: string;
-  barcode: string;
+  barcode: string | null;
   canonical_name: string;
   brand: string | null;
   presentation: string | null;
@@ -214,7 +214,7 @@ export default function MaintenanceTab() {
 
   const openEditModal = (p: GlobalProduct) => {
     setEditingProd(p);
-    setFBarcode(p.barcode);
+    setFBarcode(p.barcode || "");
     setFName(p.canonical_name);
     setFBrand(p.brand || "");
     setFPres(p.presentation || "");
@@ -235,6 +235,7 @@ export default function MaintenanceTab() {
           method: "PATCH",
           merchantId: null,
           body: JSON.stringify({
+            barcode: fBarcode.trim() || null,
             canonical_name: fName,
             brand: fBrand || null,
             presentation: fPres || null,
@@ -251,7 +252,7 @@ export default function MaintenanceTab() {
           method: "POST",
           merchantId: null,
           body: JSON.stringify({
-            barcode: fBarcode,
+            barcode: fBarcode.trim() || null,
             canonical_name: fName,
             brand: fBrand || null,
             presentation: fPres || null,
@@ -580,7 +581,7 @@ export default function MaintenanceTab() {
                     productsData.items.map((p) => (
                       <tr key={p.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3 font-mono font-bold text-[#072083]">
-                          {p.barcode}
+                          {p.barcode || <span className="text-slate-400 font-sans font-normal">Sin código</span>}
                         </td>
                         <td className="px-4 py-3">
                           <div className="font-bold text-slate-900">{p.canonical_name}</div>
@@ -954,16 +955,14 @@ export default function MaintenanceTab() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
                 <label className="font-bold text-slate-700 block mb-1">
-                  Código de Barras (EAN-13 / EAN-8 / UPC-A)
+                  Código de Barras (opcional · único si se informa)
                 </label>
                 <input
                   type="text"
                   value={fBarcode}
                   onChange={(e) => setFBarcode(e.target.value)}
-                  disabled={Boolean(editingProd)}
-                  placeholder="Ej. 7790387014129"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono disabled:bg-slate-100"
-                  required
+                  placeholder="Dejar vacío si no tiene EAN"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono"
                 />
               </div>
               <div>

@@ -13,6 +13,22 @@ def slugify(value: str) -> str:
     return cleaned or "item"
 
 
+def normalize_upper(value: str | None) -> str | None:
+    """Regla global 1: normaliza textos descriptivos a MAYÚSCULAS limpias (UPPER(TRIM(...)))."""
+    if value is None:
+        return None
+    cleaned = re.sub(r"\s+", " ", value.strip())
+    return cleaned.upper() if cleaned else None
+
+
+def normalize_barcode_or_none(value: str | None) -> str | None:
+    """Regla global 2: convierte códigos vacíos o con espacios en None (NULL en PostgreSQL)."""
+    if value is None:
+        return None
+    cleaned = "".join(ch for ch in value.strip() if not ch.isspace())
+    return cleaned if cleaned else None
+
+
 def build_whatsapp_url(phone: str, message: str | None = None) -> str:
     digits = re.sub(r"\D", "", phone or "")
     base = f"https://wa.me/{digits}"

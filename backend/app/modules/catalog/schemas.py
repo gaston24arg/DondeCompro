@@ -1,9 +1,10 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.shared.enums import CatalogStatus, CategoryScope, ServiceBillingUnit, UnitMeasure
+from app.shared.utils import normalize_barcode_or_none, normalize_upper
 
 
 class RubroCreate(BaseModel):
@@ -11,11 +12,21 @@ class RubroCreate(BaseModel):
     slug: str | None = Field(default=None, max_length=140)
     description: str | None = None
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _upper_name(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
 
 class RubroUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
     description: str | None = None
     is_active: bool | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _upper_name(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
 
 
 class RubroOut(BaseModel):
@@ -35,6 +46,11 @@ class CategoryCreate(BaseModel):
     slug: str | None = Field(default=None, max_length=140)
     icon: str | None = Field(default=None, max_length=80)
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _upper_name(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
 
 class CategoryUpdate(BaseModel):
     parent_id: UUID | None = None
@@ -42,6 +58,11 @@ class CategoryUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
     icon: str | None = Field(default=None, max_length=80)
     is_active: bool | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _upper_name(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
 
 
 class CategoryOut(BaseModel):
@@ -68,6 +89,16 @@ class MasterProductCreate(BaseModel):
     default_image_url: str | None = Field(default=None, max_length=500)
     synonyms: list[str] = Field(default_factory=list)
 
+    @field_validator("name", "brand", "model", mode="before")
+    @classmethod
+    def _upper_fields(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
+    @field_validator("ean_barcode", mode="before")
+    @classmethod
+    def _norm_ean(cls, v: object) -> object:
+        return normalize_barcode_or_none(v) if isinstance(v, str) else v
+
 
 class MasterProductUpdate(BaseModel):
     category_id: UUID | None = None
@@ -81,6 +112,16 @@ class MasterProductUpdate(BaseModel):
     default_image_url: str | None = Field(default=None, max_length=500)
     synonyms: list[str] | None = None
     status: CatalogStatus | None = None
+
+    @field_validator("name", "brand", "model", mode="before")
+    @classmethod
+    def _upper_fields(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
+    @field_validator("ean_barcode", mode="before")
+    @classmethod
+    def _norm_ean(cls, v: object) -> object:
+        return normalize_barcode_or_none(v) if isinstance(v, str) else v
 
 
 class MasterProductOut(BaseModel):
@@ -114,6 +155,11 @@ class MasterServiceCreate(BaseModel):
     default_image_url: str | None = Field(default=None, max_length=500)
     synonyms: list[str] = Field(default_factory=list)
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _upper_name(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
+
 
 class MasterServiceUpdate(BaseModel):
     category_id: UUID | None = None
@@ -126,6 +172,11 @@ class MasterServiceUpdate(BaseModel):
     default_image_url: str | None = Field(default=None, max_length=500)
     synonyms: list[str] | None = None
     status: CatalogStatus | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _upper_name(cls, v: object) -> object:
+        return normalize_upper(v) if isinstance(v, str) else v
 
 
 class MasterServiceOut(BaseModel):
