@@ -86,6 +86,12 @@ interface AnalyticsTabProps {
 export default function AnalyticsTab({ merchant, onNotify, onFail }: AnalyticsTabProps) {
   const [analytics, setAnalytics] = useState<MerchantAnalytics | null>(null);
   const [demand, setDemand] = useState<LocalDemand | null>(null);
+  const [rubroInsights, setRubroInsights] = useState<{
+    rubro_names: string[];
+    top_sold_in_rubro: { name: string; count: number }[];
+    top_searched_found: { name: string; count: number }[];
+    top_searched_unmet: { name: string; count: number }[];
+  } | null>(null);
   const [reviews, setReviews] = useState<MerchantReviewsResponse | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -93,7 +99,7 @@ export default function AnalyticsTab({ merchant, onNotify, onFail }: AnalyticsTa
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
     try {
-      const [an, dem, rev] = await Promise.all([
+      const [an, dem, rev, rIns] = await Promise.all([
         apiFetch<MerchantAnalytics>("/merchant/sales/analytics", { merchantId: merchant.id }),
         apiFetch<LocalDemand>("/merchant/sales/local-demand", { merchantId: merchant.id }).catch(
           () => null
@@ -102,10 +108,17 @@ export default function AnalyticsTab({ merchant, onNotify, onFail }: AnalyticsTa
           auth: false,
           merchantId: null,
         }).catch(() => null),
+        apiFetch<{
+          rubro_names: string[];
+          top_sold_in_rubro: { name: string; count: number }[];
+          top_searched_found: { name: string; count: number }[];
+          top_searched_unmet: { name: string; count: number }[];
+        }>("/tenant/analytics/rubro-insights", { merchantId: merchant.id }).catch(() => null),
       ]);
       setAnalytics(an);
       setDemand(dem);
       setReviews(rev);
+      setRubroInsights(rIns);
     } catch (err) {
       onFail(err);
     } finally {
@@ -487,6 +500,72 @@ export default function AnalyticsTab({ merchant, onNotify, onFail }: AnalyticsTa
           </div>
         )}
       </div>
+
+      {/* Radar de Demanda y Ventas en tu Rubro */}
+      {rubroInsights && (
+        <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+          <div>
+            <h3 className="font-extrabold text-sm text-[var(--color-secondary)]">
+              Inteligencia de Mercado en tu Rubro{" "}
+              {rubroInsights.rubro_names.length > 0 && (
+                <span className="text-[var(--color-primary)]">
+                  ({rubroInsights.rubro_names.join(" · ")})
+                </span>
+              )}
+            </h3>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              Lo más vendido en tu rubro y lo que los vecinos buscan pero nadie ofrece todavía.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="rounded-xl border border-slate-200 p-3 space-y-2">
+              <p className="font-bold text-[var(--color-secondary)] uppercase">
+                Más vendidos en tu rubro (30d)
+              </p>
+              {rubroInsights.top_sold_in_rubro.length === 0 ? (
+                <p className="text-slate-400">Sin ventas registradas en tu rubro aún.</p>
+              ) : (
+                rubroInsights.top_sold_in_rubro.map((item) => (
+                  <div key={item.name} className="flex justify-between">
+                    <span className="font-semibold truncate">{item.name}</span>
+                    <span className="font-bold text-emerald-700">{item.count}</span>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="rounded-xl border border-slate-200 p-3 space-y-2">
+              <p className="font-bold text-emerald-700 uppercase">
+                Más buscados y encontrados
+              </p>
+              {rubroInsights.top_searched_found.length === 0 ? (
+                <p className="text-slate-400">Sin datos suficientes aún.</p>
+              ) : (
+                rubroInsights.top_searched_found.map((item) => (
+                  <div key={item.name} className="flex justify-between">
+                    <span className="font-semibold truncate">{item.name}</span>
+                    <span className="font-bold text-slate-700">{item.count}</span>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3 space-y-2">
+              <p className="font-bold text-[#F85B1A] uppercase">
+                Oportunidades (Buscado sin oferta)
+              </p>
+              {rubroInsights.top_searched_unmet.length === 0 ? (
+                <p className="text-slate-400">Sin demanda insatisfecha registrada.</p>
+              ) : (
+                rubroInsights.top_searched_unmet.map((item) => (
+                  <div key={item.name} className="flex justify-between">
+                    <span className="font-semibold truncate">{item.name}</span>
+                    <span className="font-extrabold text-[#F85B1A]">{item.count}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

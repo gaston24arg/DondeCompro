@@ -24,6 +24,8 @@ node_modules/
 out/
 coverage/
 *.log
+*.tsbuildinfo
+backend/uploads/
 
 # OS & IDEs
 .DS_Store

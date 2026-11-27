@@ -106,11 +106,10 @@ export function printSaleReceipt(merchant: Merchant, sale: Sale): void {
   <table><tbody>${itemsHtml}</tbody></table>
   <hr />
   <div class="total"><span>TOTAL</span><span>${escapeHtml(formatARS(sale.total_amount))}</span></div>
-  ${
-    sale.review_token
+  ${sale.review_token
       ? `<div class="badge">Código reseña DondeCompro:<br/><strong>${escapeHtml(sale.review_token)}</strong></div>`
       : ""
-  }
+    }
   <p class="foot">Comprobante interno no válido como factura fiscal.<br/>Emitido con DondeCompro</p>
   <script>window.onload = function(){ window.print(); };</script>
 </body>
@@ -141,14 +140,14 @@ export function printFiscalInvoice(
   const itemsRows =
     items && items.length > 0
       ? items
-          .map(
-            (it) => `<tr>
+        .map(
+          (it) => `<tr>
               <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;">${escapeHtml(it.name)}</td>
               <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:center;">${it.qty}</td>
               <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">${escapeHtml(formatARS(it.subtotal))}</td>
             </tr>`
-          )
-          .join("")
+        )
+        .join("")
       : `<tr>
           <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;">Venta de productos / servicios</td>
           <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:center;">1</td>
