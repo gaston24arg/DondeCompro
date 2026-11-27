@@ -40,6 +40,7 @@ from app.shared.enums import (
     StockMovementType,
     StockReferenceType,
 )
+from app.shared.utils import normalize_unit_type
 
 
 def _to_product_out(mp: MerchantProduct) -> MerchantProductOut:
@@ -51,6 +52,7 @@ def _to_product_out(mp: MerchantProduct) -> MerchantProductOut:
         master_brand=mp.master_product.brand,
         master_ean_barcode=mp.master_product.ean_barcode,
         master_unit_measure=mp.master_product.unit_measure.value,
+        unit_type=mp.unit_type,
         internal_sku=mp.internal_sku,
         sale_price=mp.sale_price,
         cost_price=mp.cost_price,
@@ -84,7 +86,10 @@ def _to_service_out(ms: MerchantService) -> MerchantServiceOut:
 
 
 async def list_merchant_products(
-    db: AsyncSession, merchant_id: UUID, only_available: bool = False
+    db: AsyncSession,
+    merchant_id: UUID,
+    only_available: bool = False,
+    unit_type: str | None = None,
 ) -> list[MerchantProductOut]:
     stmt = (
         select(MerchantProduct)
@@ -93,6 +98,14 @@ async def list_merchant_products(
     )
     if only_available:
         stmt = stmt.where(MerchantProduct.is_available.is_(True))
+    if unit_type and unit_type.strip():
+        try:
+            norm_unit = normalize_unit_type(unit_type, default_if_empty=False)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            ) from None
+        stmt = stmt.where(MerchantProduct.unit_type == norm_unit)
     rows = (await db.execute(stmt)).scalars().all()
     return [_to_product_out(r) for r in rows]
 
@@ -174,6 +187,7 @@ async def bulk_select_products(
                 merchant_id=ctx.merchant.id,
                 master_product_id=item.master_product_id,
                 internal_sku=item.internal_sku,
+                unit_type=item.unit_type,
                 sale_price=item.sale_price,
                 cost_price=item.cost_price,
                 currency=item.currency.upper(),
@@ -382,6 +396,7 @@ async def quick_create_and_attach_product(
             MerchantProductSelectIn(
                 master_product_id=master.id,
                 internal_sku=req.internal_sku,
+                unit_type=req.unit_type,
                 sale_price=req.sale_price,
                 cost_price=req.cost_price,
                 stock_qty=req.stock_qty,

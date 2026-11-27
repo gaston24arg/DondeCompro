@@ -42,6 +42,7 @@ class ImportPreviewRowOut(BaseModel):
     resolved_name: str | None = None
     brand: str | None = None
     presentation: str | None = None
+    unit_type: str = "UNIDAD"
     image_url: str | None = None
     taxonomy: ImportTaxonomyRef | None = None
     merchant_product_id: UUID | None = None

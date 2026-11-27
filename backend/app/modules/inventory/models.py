@@ -53,6 +53,9 @@ class MerchantProduct(UUIDMixin, TimestampMixin, Base):
         index=True,
     )
     internal_sku: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    unit_type: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="UNIDAD", index=True
+    )
     sale_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     cost_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ARS")

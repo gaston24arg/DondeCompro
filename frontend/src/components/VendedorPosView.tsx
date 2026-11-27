@@ -28,15 +28,16 @@ import {
 } from "@/hooks/useBarcodeScanner";
 import { apiFetch, formatARS } from "@/lib/api";
 import { buildReceiptWhatsAppUrl, printSaleReceipt } from "@/lib/receipt";
-import type {
-  Category,
-  EarningsOverview,
-  Merchant,
-  MerchantProduct,
-  MerchantService,
-  Sale,
-  SalesSummary,
-  StockMovement,
+import {
+  UNIT_TYPE_OPTIONS,
+  type Category,
+  type EarningsOverview,
+  type Merchant,
+  type MerchantProduct,
+  type MerchantService,
+  type Sale,
+  type SalesSummary,
+  type StockMovement,
 } from "@/lib/types";
 
 type VendedorTab = "vender" | "caja" | "stock" | "articulos";
@@ -76,9 +77,11 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
   const [newProdCatId, setNewProdCatId] = useState("");
   const [newProdRubroId, setNewProdRubroId] = useState(merchant.rubros?.[0]?.id || "");
   const [newProdEan, setNewProdEan] = useState("");
+  const [newProdUnitType, setNewProdUnitType] = useState<string>("UNIDAD");
   const [newProdPrice, setNewProdPrice] = useState("");
   const [newProdCost, setNewProdCost] = useState("");
   const [newProdStock, setNewProdStock] = useState("10");
+  const [unitFilter, setUnitFilter] = useState<string>("");
 
   const [searchTerm, setSearchTerm] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -403,6 +406,9 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
         playScanBeep("ok");
         setNewProdName(res.global_product.canonical_name.toUpperCase());
         setNewProdBrand((res.global_product.brand || "").toUpperCase());
+        if (res.global_product.unit_type) {
+          setNewProdUnitType(res.global_product.unit_type);
+        }
         toastSuccess("Autocompletado desde Catálogo Maestro. Solo cargá precio y stock.");
       } else {
         playScanBeep("warn");
@@ -434,6 +440,7 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
           name: newProdName.trim().toUpperCase(),
           brand: newProdBrand.trim() ? newProdBrand.trim().toUpperCase() : null,
           ean_barcode: normalizeBarcodeInput(newProdEan),
+          unit_type: newProdUnitType,
           sale_price: newProdPrice,
           cost_price: newProdCost || null,
           stock_qty: newProdStock || "0",
@@ -442,6 +449,7 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
       setNewProdName("");
       setNewProdBrand("");
       setNewProdEan("");
+      setNewProdUnitType("UNIDAD");
       setNewProdPrice("");
       setNewProdCost("");
       setNewProdStock("10");
@@ -479,13 +487,20 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
   };
 
   const q = searchTerm.trim().toLowerCase();
-  const filteredProducts = products.filter(
-    (p) =>
+  const filteredProducts = products.filter((p) => {
+    if (
+      unitFilter &&
+      (p.unit_type || "UNIDAD").toUpperCase() !== unitFilter.toUpperCase()
+    ) {
+      return false;
+    }
+    return (
       !q ||
       p.master_name.toLowerCase().includes(q) ||
       (p.master_ean_barcode || "").toLowerCase().includes(q) ||
       (p.internal_sku || "").toLowerCase().includes(q)
-  );
+    );
+  });
   const filteredServices = services.filter(
     (s) => !q || s.master_name.toLowerCase().includes(q)
   );
@@ -1172,6 +1187,17 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
                       </div>
                     )}
                   </div>
+                  <select
+                    value={newProdUnitType}
+                    onChange={(e) => setNewProdUnitType(e.target.value)}
+                    className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold bg-white"
+                  >
+                    {UNIT_TYPE_OPTIONS.map((u) => (
+                      <option key={u} value={u}>
+                        Tipo de unidad: {u}
+                      </option>
+                    ))}
+                  </select>
                   <input
                     type="number"
                     required
@@ -1212,12 +1238,30 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
             )}
 
             <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-600">
+                  Listado de artículos ({filteredProducts.length})
+                </p>
+                <select
+                  value={unitFilter}
+                  onChange={(e) => setUnitFilter(e.target.value)}
+                  className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold bg-white"
+                >
+                  <option value="">Tipo de unidad: Todas</option>
+                  {UNIT_TYPE_OPTIONS.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-slate-500 uppercase">
                     <tr>
                       <th className="p-2.5">Tipo</th>
                       <th className="p-2.5">Artículo</th>
+                      <th className="p-2.5">Unidad</th>
                       <th className="p-2.5">Código EAN / SKU</th>
                       <th className="p-2.5">Precio</th>
                       <th className="p-2.5">Stock Disponible</th>
@@ -1228,6 +1272,11 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
                       <tr key={p.id}>
                         <td className="p-2.5 font-bold text-[var(--color-primary)]">Producto</td>
                         <td className="p-2.5 font-semibold">{p.master_name}</td>
+                        <td className="p-2.5">
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-[#072083] text-[10px] font-bold">
+                            {p.unit_type || "UNIDAD"}
+                          </span>
+                        </td>
                         <td className="p-2.5 font-mono text-slate-500">
                           {p.master_ean_barcode || p.internal_sku || "—"}
                         </td>

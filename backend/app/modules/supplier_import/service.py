@@ -54,6 +54,7 @@ from app.shared.enums import (
     StockReferenceType,
     SubscriptionStatus,
 )
+from app.shared.utils import normalize_unit_type
 
 _PRESERVE_UPPER = {"LED", "USB", "A4", "A3", "A5", "S.A.", "PVC", "HD", "UHT", "PET", "TACC"}
 _LOWER_WORDS = {
@@ -114,6 +115,7 @@ async def create_import_preview(
     name_col = m.get("name")
     brand_col = m.get("brand")
     pres_col = m.get("presentation")
+    unit_col = m.get("unit_type")
     cost_col = m.get("cost_price")
     sale_col = m.get("sale_price")
     stock_col = m.get("stock_delta")
@@ -185,7 +187,13 @@ async def create_import_preview(
         raw_name = _extract_str(raw_row, name_col)
         raw_brand = _extract_str(raw_row, brand_col)
         raw_pres = _extract_str(raw_row, pres_col)
+        raw_unit = _extract_str(raw_row, unit_col)
         raw_sku = _extract_str(raw_row, sku_col)
+
+        try:
+            resolved_unit = normalize_unit_type(raw_unit) if raw_unit else "UNIDAD"
+        except ValueError:
+            resolved_unit = "UNIDAD"
 
         raw_cost = parse_argentine_decimal(raw_row.get(cost_col)) if cost_col else None
         raw_sale = parse_argentine_decimal(raw_row.get(sale_col)) if sale_col else None
@@ -237,6 +245,8 @@ async def create_import_preview(
             resolved_name = gp.canonical_name
             brand = gp.brand or brand
             presentation = gp.presentation or presentation
+            if not raw_unit and gp.unit_type:
+                resolved_unit = gp.unit_type
             image_url = gp.image_url
             if gp.rubro or gp.category or gp.subcategory:
                 taxonomy = ImportTaxonomyRef(
@@ -280,6 +290,7 @@ async def create_import_preview(
                 resolved_name=resolved_name,
                 brand=brand,
                 presentation=presentation,
+                unit_type=resolved_unit,
                 image_url=image_url,
                 taxonomy=taxonomy,
                 merchant_product_id=mp_id,
@@ -621,6 +632,7 @@ async def commit_import_batch(
             merchant_id=ctx.merchant.id,
             master_product_id=master.id,
             internal_sku=sku_val[:80] if sku_val else None,
+            unit_type=r.unit_type or "UNIDAD",
             sale_price=sale_price,
             cost_price=cost_price,
             currency="ARS",
@@ -672,6 +684,7 @@ async def commit_import_batch(
                     canonical_name=resolved_name[:255],
                     brand=r.brand[:100] if r.brand else None,
                     presentation=r.presentation[:50] if r.presentation else None,
+                    unit_type=r.unit_type or "UNIDAD",
                     image_url=r.image_url,
                     source="tenant_contributed",
                     is_verified=False,

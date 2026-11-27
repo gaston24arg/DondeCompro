@@ -5,7 +5,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from app.shared.utils import normalize_barcode_or_none, normalize_upper
+from app.shared.utils import (
+    normalize_barcode_or_none,
+    normalize_unit_type,
+    normalize_upper,
+)
 
 
 class TaxonomyNodeOut(BaseModel):
@@ -44,6 +48,7 @@ class GlobalProductOut(BaseModel):
     canonical_name: str
     brand: str | None = None
     presentation: str | None = None
+    unit_type: str = "UNIDAD"
     image_url: str | None = None
     source: str
     is_verified: bool
@@ -60,6 +65,7 @@ class MerchantInventoryMatchOut(BaseModel):
     brand: str | None = None
     ean_barcode: str | None = None
     internal_sku: str | None = None
+    unit_type: str = "UNIDAD"
     sale_price: Decimal | None = None
     cost_price: Decimal | None = None
     currency: str = "ARS"
@@ -102,6 +108,7 @@ class GlobalProductCreateIn(BaseModel):
     category_id: UUID | None = None
     subcategory_id: UUID | None = None
     presentation: str | None = None
+    unit_type: str = "UNIDAD"
     image_url: str | None = None
     source: str = "manual_verified"
     is_verified: bool = True
@@ -116,6 +123,11 @@ class GlobalProductCreateIn(BaseModel):
     def _norm_barcode(cls, v: object) -> object:
         return normalize_barcode_or_none(v) if isinstance(v, str) else v
 
+    @field_validator("unit_type", mode="before")
+    @classmethod
+    def _norm_unit_type(cls, v: object) -> str:
+        return normalize_unit_type(v if isinstance(v, str) else None)
+
 
 class GlobalProductUpdateIn(BaseModel):
     barcode: str | None = None
@@ -125,6 +137,7 @@ class GlobalProductUpdateIn(BaseModel):
     category_id: UUID | None = None
     subcategory_id: UUID | None = None
     presentation: str | None = None
+    unit_type: str | None = None
     image_url: str | None = None
     is_verified: bool | None = None
 
@@ -137,6 +150,13 @@ class GlobalProductUpdateIn(BaseModel):
     @classmethod
     def _norm_barcode(cls, v: object) -> object:
         return normalize_barcode_or_none(v) if isinstance(v, str) else v
+
+    @field_validator("unit_type", mode="before")
+    @classmethod
+    def _norm_unit_type(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        return normalize_unit_type(v if isinstance(v, str) else str(v))
 
 
 class BrandSummaryOut(BaseModel):

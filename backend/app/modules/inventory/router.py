@@ -58,10 +58,13 @@ async def available_master_services(
 @router.get("/products", response_model=list[MerchantProductOut])
 async def list_my_products(
     only_available: bool = False,
+    unit_type: str | None = Query(default=None, description="Filtrar por tipo de unidad"),
     ctx: MerchantContext = Depends(get_current_merchant_context),
     db: AsyncSession = Depends(get_db),
 ) -> list[MerchantProductOut]:
-    return await service.list_merchant_products(db, ctx.merchant.id, only_available=only_available)
+    return await service.list_merchant_products(
+        db, ctx.merchant.id, only_available=only_available, unit_type=unit_type
+    )
 
 
 @router.post(

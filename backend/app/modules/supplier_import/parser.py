@@ -44,7 +44,15 @@ HEADER_HEURISTICS: dict[str, tuple[str, ...]] = {
         "name",
     ),
     "brand": ("marca", "fabricante", "laboratorio", "brand"),
-    "presentation": ("presentacion", "gramaje", "contenido", "formato", "unidad", "presentation"),
+    "presentation": ("presentacion", "gramaje", "contenido", "formato", "presentation"),
+    "unit_type": (
+        "tipo de unidad",
+        "tipo unidad",
+        "unidad de medida",
+        "unidad medida",
+        "unit_type",
+        "unidad",
+    ),
     "cost_price": (
         "costo",
         "costo neto",
@@ -289,6 +297,7 @@ def build_template_xlsx_bytes() -> bytes:
         "Descripcion",
         "Marca",
         "Presentacion",
+        "Tipo Unidad",
         "Costo Neto",
         "Precio Publico",
         "Cantidad",
@@ -307,9 +316,10 @@ def build_template_xlsx_bytes() -> bytes:
     # 3 filas de ejemplo reales de Argentina
     ws.append([
         "7790387014129",
-        "Alfajor Guaymallén Dulce de Leche",
-        "Guaymallén",
-        "38g",
+        "ALFAJOR GUAYMALLEN DULCE DE LECHE",
+        "GUAYMALLEN",
+        "38G",
+        "UNIDAD",
         "350,00",
         "500,00",
         "24",
@@ -317,9 +327,10 @@ def build_template_xlsx_bytes() -> bytes:
     ])
     ws.append([
         "7793704000909",
-        "Yerba Mate Playadito Suave",
-        "Playadito",
-        "500g",
+        "YERBA MATE PLAYADITO SUAVE",
+        "PLAYADITO",
+        "500G",
+        "GRAMOS",
         "2.150,50",
         "",
         "12",
@@ -327,9 +338,10 @@ def build_template_xlsx_bytes() -> bytes:
     ])
     ws.append([
         "7791999001016",
-        "Cuaderno Rivadavia ABC Rayado",
-        "Rivadavia",
-        "A4 x 84 hojas",
+        "CUADERNO RIVADAVIA ABC RAYADO",
+        "RIVADAVIA",
+        "A4 X 84 HOJAS",
+        "UNIDAD",
         "4.800,00",
         "6.900,00",
         "10",

@@ -12,7 +12,11 @@ from app.shared.enums import (
     StockReferenceType,
     UnitMeasure,
 )
-from app.shared.utils import normalize_barcode_or_none, normalize_upper
+from app.shared.utils import (
+    normalize_barcode_or_none,
+    normalize_unit_type,
+    normalize_upper,
+)
 
 
 class QuickCreateProductRequest(BaseModel):
@@ -22,6 +26,7 @@ class QuickCreateProductRequest(BaseModel):
     brand: str | None = Field(default=None, max_length=120)
     ean_barcode: str | None = Field(default=None, max_length=64)
     unit_measure: UnitMeasure = UnitMeasure.UNIT
+    unit_type: str = "UNIDAD"
     internal_sku: str | None = Field(default=None, max_length=80)
     sale_price: Decimal = Field(ge=0)
     cost_price: Decimal | None = Field(default=None, ge=0)
@@ -39,10 +44,16 @@ class QuickCreateProductRequest(BaseModel):
     def _norm_ean(cls, v: object) -> object:
         return normalize_barcode_or_none(v) if isinstance(v, str) else v
 
+    @field_validator("unit_type", mode="before")
+    @classmethod
+    def _norm_unit_type(cls, v: object) -> str:
+        return normalize_unit_type(v if isinstance(v, str) else None)
+
 
 class MerchantProductSelectIn(BaseModel):
     master_product_id: UUID
     internal_sku: str | None = Field(default=None, max_length=80)
+    unit_type: str = "UNIDAD"
     sale_price: Decimal | None = Field(default=None, ge=0)
     cost_price: Decimal | None = Field(default=None, ge=0)
     currency: str = Field(default="ARS", min_length=3, max_length=3)
@@ -52,6 +63,11 @@ class MerchantProductSelectIn(BaseModel):
     is_available: bool = True
     show_price_override: bool | None = None
 
+    @field_validator("unit_type", mode="before")
+    @classmethod
+    def _norm_unit_type(cls, v: object) -> str:
+        return normalize_unit_type(v if isinstance(v, str) else None)
+
 
 class MerchantProductBulkSelectRequest(BaseModel):
     items: list[MerchantProductSelectIn] = Field(min_length=1, max_length=200)
@@ -59,12 +75,20 @@ class MerchantProductBulkSelectRequest(BaseModel):
 
 class MerchantProductUpdate(BaseModel):
     internal_sku: str | None = Field(default=None, max_length=80)
+    unit_type: str | None = None
     sale_price: Decimal | None = Field(default=None, ge=0)
     cost_price: Decimal | None = Field(default=None, ge=0)
     min_stock_alert: Decimal | None = Field(default=None, ge=0)
     track_stock: bool | None = None
     is_available: bool | None = None
     show_price_override: bool | None = None
+
+    @field_validator("unit_type", mode="before")
+    @classmethod
+    def _norm_unit_type(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        return normalize_unit_type(v if isinstance(v, str) else str(v))
 
 
 class MerchantProductOut(BaseModel):
@@ -77,6 +101,7 @@ class MerchantProductOut(BaseModel):
     master_brand: str | None
     master_ean_barcode: str | None
     master_unit_measure: str
+    unit_type: str = "UNIDAD"
     internal_sku: str | None
     sale_price: Decimal | None
     cost_price: Decimal | None

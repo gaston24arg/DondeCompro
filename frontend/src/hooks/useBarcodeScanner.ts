@@ -15,6 +15,7 @@ export interface GlobalBarcodeProduct {
   canonical_name: string;
   brand: string | null;
   presentation: string | null;
+  unit_type?: string;
   image_url: string | null;
   source: string;
   is_verified: boolean;

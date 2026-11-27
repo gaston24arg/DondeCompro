@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { UNIT_TYPE_OPTIONS } from "@/lib/types";
 import { useToast } from "@/components/ToastProvider";
 
 interface TaxonomyNode {
@@ -48,6 +49,7 @@ interface GlobalProduct {
   canonical_name: string;
   brand: string | null;
   presentation: string | null;
+  unit_type: string;
   image_url: string | null;
   source: string;
   is_verified: boolean;
@@ -88,6 +90,7 @@ export default function MaintenanceTab() {
   const [filterRubroId, setFilterRubroId] = useState("");
   const [filterCategoryId, setFilterCategoryId] = useState("");
   const [filterBrand, setFilterBrand] = useState("");
+  const [filterUnitType, setFilterUnitType] = useState("");
   const [filterVerified, setFilterVerified] = useState<"ALL" | "TRUE" | "FALSE">("ALL");
 
   // Modal / formulario alta rápida o edición de artículo
@@ -97,6 +100,7 @@ export default function MaintenanceTab() {
   const [fName, setFName] = useState("");
   const [fBrand, setFBrand] = useState("");
   const [fPres, setFPres] = useState("");
+  const [fUnitType, setFUnitType] = useState<string>("UNIDAD");
   const [fRubroId, setFRubroId] = useState("");
   const [fCatId, setFCatId] = useState("");
   const [fSubId, setFSubId] = useState("");
@@ -149,6 +153,7 @@ export default function MaintenanceTab() {
       if (filterRubroId) params.set("rubro_id", filterRubroId);
       if (filterCategoryId) params.set("category_id", filterCategoryId);
       if (filterBrand) params.set("brand", filterBrand);
+      if (filterUnitType) params.set("unit_type", filterUnitType);
       if (filterVerified === "TRUE") params.set("verified", "true");
       if (filterVerified === "FALSE") params.set("verified", "false");
 
@@ -162,7 +167,7 @@ export default function MaintenanceTab() {
     } finally {
       setLoading(false);
     }
-  }, [searchQ, filterRubroId, filterCategoryId, filterBrand, filterVerified, toastError]);
+  }, [searchQ, filterRubroId, filterCategoryId, filterBrand, filterUnitType, filterVerified, toastError]);
 
   useEffect(() => {
     void loadTaxonomy();
@@ -204,6 +209,7 @@ export default function MaintenanceTab() {
     setFName("");
     setFBrand("");
     setFPres("");
+    setFUnitType("UNIDAD");
     setFRubroId("");
     setFCatId("");
     setFSubId("");
@@ -218,6 +224,7 @@ export default function MaintenanceTab() {
     setFName(p.canonical_name);
     setFBrand(p.brand || "");
     setFPres(p.presentation || "");
+    setFUnitType(p.unit_type || "UNIDAD");
     setFRubroId(p.rubro?.id || "");
     setFCatId(p.category?.id || "");
     setFSubId(p.subcategory?.id || "");
@@ -239,6 +246,7 @@ export default function MaintenanceTab() {
             canonical_name: fName,
             brand: fBrand || null,
             presentation: fPres || null,
+            unit_type: fUnitType,
             rubro_id: fRubroId || null,
             category_id: fCatId || null,
             subcategory_id: fSubId || null,
@@ -256,6 +264,7 @@ export default function MaintenanceTab() {
             canonical_name: fName,
             brand: fBrand || null,
             presentation: fPres || null,
+            unit_type: fUnitType,
             rubro_id: fRubroId || null,
             category_id: fCatId || null,
             subcategory_id: fSubId || null,
@@ -539,6 +548,19 @@ export default function MaintenanceTab() {
             </select>
 
             <select
+              value={filterUnitType}
+              onChange={(e) => setFilterUnitType(e.target.value)}
+              className="md:col-span-2 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+            >
+              <option value="">Unidad: Todas</option>
+              {UNIT_TYPE_OPTIONS.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+
+            <select
               value={filterVerified}
               onChange={(e) => setFilterVerified(e.target.value as "ALL" | "TRUE" | "FALSE")}
               className="md:col-span-2 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
@@ -585,9 +607,14 @@ export default function MaintenanceTab() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="font-bold text-slate-900">{p.canonical_name}</div>
-                          {p.presentation && (
-                            <div className="text-[11px] text-slate-500">{p.presentation}</div>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            {p.presentation && (
+                              <span className="text-[11px] text-slate-500">{p.presentation}</span>
+                            )}
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[#072083] text-[10px] font-bold">
+                              {p.unit_type || "UNIDAD"}
+                            </span>
+                          </div>
                         </td>
                         <td className="px-4 py-3 font-semibold text-slate-700">
                           {p.brand || <span className="text-slate-400">—</span>}
@@ -994,9 +1021,23 @@ export default function MaintenanceTab() {
                   type="text"
                   value={fPres}
                   onChange={(e) => setFPres(e.target.value)}
-                  placeholder="Ej. 38g, 500ml, A4 x 84 hojas"
+                  placeholder="Ej. 38G, 500ML, A4 X 84 HOJAS"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200"
                 />
+              </div>
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Tipo de unidad</label>
+                <select
+                  value={fUnitType}
+                  onChange={(e) => setFUnitType(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                >
+                  {UNIT_TYPE_OPTIONS.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="font-bold text-slate-700 block mb-1">URL Imagen (opcional)</label>

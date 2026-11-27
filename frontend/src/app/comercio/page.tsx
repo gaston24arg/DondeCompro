@@ -47,6 +47,7 @@ import {
 import { downloadCsv } from "@/lib/csv";
 import { geocodeExactAddress } from "@/lib/locations";
 import { buildReceiptWhatsAppUrl, printSaleReceipt } from "@/lib/receipt";
+import { UNIT_TYPE_OPTIONS } from "@/lib/types";
 import type {
   EarningsOverview,
   MasterProduct,
@@ -140,6 +141,7 @@ export default function MerchantPortalPage() {
   // Selección rápida desde catálogo maestro
   const [masterSearch, setMasterSearch] = useState("");
   const [onlyLowStock, setOnlyLowStock] = useState(false);
+  const [myUnitFilter, setMyUnitFilter] = useState("");
   const [priceInputs, setPriceInputs] = useState<Record<string, string>>({});
   const [stockInputs, setStockInputs] = useState<Record<string, string>>({});
 
@@ -1557,28 +1559,43 @@ export default function MerchantPortalPage() {
                   Oferta activa de {activeMerchant.business_name} ({myProducts.length} productos ·{" "}
                   {myServices.length} servicios)
                 </h3>
-                {(() => {
-                  const lowCount = myProducts.filter(
-                    (p) => p.track_stock && Number(p.stock_qty) <= Number(p.min_stock_alert)
-                  ).length;
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => setOnlyLowStock((v) => !v)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
-                        onlyLowStock
-                          ? "bg-red-600 text-white border-red-600"
-                          : lowCount > 0
-                            ? "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
-                            : "bg-slate-50 text-slate-600 border-slate-200"
-                      }`}
-                    >
-                      {onlyLowStock
-                        ? `Mostrando stock bajo (${lowCount}) · Ver todos`
-                        : `Alertas de stock bajo: ${lowCount}`}
-                    </button>
-                  );
-                })()}
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={myUnitFilter}
+                    onChange={(e) => setMyUnitFilter(e.target.value)}
+                    aria-label="Filtrar por tipo de unidad"
+                    className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700"
+                  >
+                    <option value="">Unidad: TODAS</option>
+                    {UNIT_TYPE_OPTIONS.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                  {(() => {
+                    const lowCount = myProducts.filter(
+                      (p) => p.track_stock && Number(p.stock_qty) <= Number(p.min_stock_alert)
+                    ).length;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setOnlyLowStock((v) => !v)}
+                        className={`px-3 py-1 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
+                          onlyLowStock
+                            ? "bg-red-600 text-white border-red-600"
+                            : lowCount > 0
+                              ? "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+                              : "bg-slate-50 text-slate-600 border-slate-200"
+                        }`}
+                      >
+                        {onlyLowStock
+                          ? `Mostrando stock bajo (${lowCount}) · Ver todos`
+                          : `Alertas de stock bajo: ${lowCount}`}
+                      </button>
+                    );
+                  })()}
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
@@ -1586,6 +1603,7 @@ export default function MerchantPortalPage() {
                     <tr>
                       <th className="p-2.5">Tipo</th>
                       <th className="p-2.5">Nombre</th>
+                      <th className="p-2.5">Unidad</th>
                       <th className="p-2.5">Precio</th>
                       <th className="p-2.5">Stock</th>
                       <th className="p-2.5">Estado</th>
@@ -1599,6 +1617,11 @@ export default function MerchantPortalPage() {
                           ? p.track_stock && Number(p.stock_qty) <= Number(p.min_stock_alert)
                           : true
                       )
+                      .filter((p) =>
+                        myUnitFilter
+                          ? (p.unit_type || "UNIDAD").toUpperCase() === myUnitFilter.toUpperCase()
+                          : true
+                      )
                       .map((p) => {
                         const isLow =
                           p.track_stock && Number(p.stock_qty) <= Number(p.min_stock_alert);
@@ -1608,6 +1631,11 @@ export default function MerchantPortalPage() {
                               Producto
                             </td>
                             <td className="p-2.5 font-semibold">{p.master_name}</td>
+                            <td className="p-2.5">
+                              <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#072083]/10 text-[#072083]">
+                                {p.unit_type || "UNIDAD"}
+                              </span>
+                            </td>
                             <td className="p-2.5 font-bold">{formatARS(p.sale_price)}</td>
                             <td className="p-2.5">
                               {p.track_stock ? (
@@ -1656,12 +1684,14 @@ export default function MerchantPortalPage() {
                         );
                       })}
                     {!onlyLowStock &&
+                      !myUnitFilter &&
                       myServices.map((s) => (
                         <tr key={s.id}>
                           <td className="p-2.5 font-bold text-[var(--color-secondary)]">
                             Servicio
                           </td>
                           <td className="p-2.5 font-semibold">{s.master_name}</td>
+                          <td className="p-2.5 text-slate-400">—</td>
                           <td className="p-2.5 font-bold">
                             {s.price_type === "QUOTE_ONLY" ? "A presupuestar" : formatARS(s.price)}
                           </td>

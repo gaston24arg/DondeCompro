@@ -171,6 +171,18 @@ export interface MerchantReviewsResponse {
   reviews: ReviewItem[];
 }
 
+export const UNIT_TYPE_OPTIONS = [
+  "UNIDAD",
+  "LITROS",
+  "CENTIMETROS",
+  "METROS CUADRADOS",
+  "GRAMOS",
+  "MILIGRAMOS",
+  "MILILITROS",
+] as const;
+
+export type UnitTypeOption = (typeof UNIT_TYPE_OPTIONS)[number];
+
 export interface MerchantProduct {
   id: string;
   merchant_id: string;
@@ -179,6 +191,7 @@ export interface MerchantProduct {
   master_brand: string | null;
   master_ean_barcode: string | null;
   master_unit_measure: string;
+  unit_type?: string;
   internal_sku: string | null;
   sale_price: string | null;
   cost_price: string | null;

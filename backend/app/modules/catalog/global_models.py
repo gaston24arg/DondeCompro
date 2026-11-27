@@ -116,6 +116,9 @@ class GlobalCatalogProduct(UUIDMixin, TimestampMixin, Base):
     )
 
     presentation: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    unit_type: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="UNIDAD", index=True
+    )
     image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     source: Mapped[str] = mapped_column(String(50), nullable=False, default="manual_verified")
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

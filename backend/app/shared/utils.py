@@ -21,6 +21,78 @@ def normalize_upper(value: str | None) -> str | None:
     return cleaned.upper() if cleaned else None
 
 
+ALLOWED_UNIT_TYPES: tuple[str, ...] = (
+    "UNIDAD",
+    "LITROS",
+    "CENTIMETROS",
+    "METROS CUADRADOS",
+    "GRAMOS",
+    "MILIGRAMOS",
+    "MILILITROS",
+)
+
+_UNIT_TYPE_ALIASES: dict[str, str] = {
+    "UNIDAD": "UNIDAD",
+    "UNIDADES": "UNIDAD",
+    "U": "UNIDAD",
+    "U.": "UNIDAD",
+    "UN": "UNIDAD",
+    "UN.": "UNIDAD",
+    "UNIT": "UNIDAD",
+    "LITRO": "LITROS",
+    "LITROS": "LITROS",
+    "L": "LITROS",
+    "LT": "LITROS",
+    "LTS": "LITROS",
+    "CENTIMETRO": "CENTIMETROS",
+    "CENTIMETROS": "CENTIMETROS",
+    "CM": "CENTIMETROS",
+    "CMS": "CENTIMETROS",
+    "METRO CUADRADO": "METROS CUADRADOS",
+    "METROS CUADRADOS": "METROS CUADRADOS",
+    "M2": "METROS CUADRADOS",
+    "M²": "METROS CUADRADOS",
+    "MT2": "METROS CUADRADOS",
+    "MTS2": "METROS CUADRADOS",
+    "GRAMO": "GRAMOS",
+    "GRAMOS": "GRAMOS",
+    "G": "GRAMOS",
+    "GR": "GRAMOS",
+    "GRS": "GRAMOS",
+    "MILIGRAMO": "MILIGRAMOS",
+    "MILIGRAMOS": "MILIGRAMOS",
+    "MG": "MILIGRAMOS",
+    "MGS": "MILIGRAMOS",
+    "MILILITRO": "MILILITROS",
+    "MILILITROS": "MILILITROS",
+    "ML": "MILILITROS",
+    "CC": "MILILITROS",
+    "CM3": "MILILITROS",
+}
+
+
+def normalize_unit_type(value: str | None, *, default_if_empty: bool = True) -> str:
+    """Normaliza variantes de Tipo de unidad (sin tildes ni mayús/minús) al conjunto cerrado."""
+    if value is None or not str(value).strip():
+        if default_if_empty:
+            return "UNIDAD"
+        allowed = ", ".join(ALLOWED_UNIT_TYPES)
+        raise ValueError(f"Tipo de unidad inválido. Valores permitidos: {allowed}.")
+
+    raw = str(value).strip().replace("²", "2")
+    nfkd = unicodedata.normalize("NFKD", raw)
+    no_acc = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+    key = re.sub(r"\s+", " ", no_acc).upper()
+
+    resolved = _UNIT_TYPE_ALIASES.get(key)
+    if resolved is None:
+        raise ValueError(
+            f"Tipo de unidad '{value}' inválido. Valores permitidos: "
+            f"{', '.join(ALLOWED_UNIT_TYPES)}."
+        )
+    return resolved
+
+
 def normalize_barcode_or_none(value: str | None) -> str | None:
     """Regla global 2: convierte códigos vacíos o con espacios en None (NULL en PostgreSQL)."""
     if value is None:

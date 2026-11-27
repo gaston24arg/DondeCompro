@@ -47,6 +47,7 @@ from app.modules.catalog.global_models import (
 from app.modules.catalog.models import MasterProduct, Rubro
 from app.modules.inventory.models import MerchantProduct
 from app.modules.merchants.models import Merchant
+from app.shared.utils import normalize_unit_type
 
 router = APIRouter(
     prefix="/catalog",
@@ -96,6 +97,7 @@ def _serialize_global_product(
         canonical_name=obj.canonical_name,
         brand=obj.brand,
         presentation=obj.presentation,
+        unit_type=obj.unit_type,
         image_url=obj.image_url,
         source=obj.source,
         is_verified=obj.is_verified,
@@ -146,6 +148,7 @@ async def lookup_by_barcode(
                 brand=master.brand,
                 ean_barcode=master.ean_barcode,
                 internal_sku=mp.internal_sku,
+                unit_type=mp.unit_type,
                 sale_price=mp.sale_price,
                 cost_price=mp.cost_price,
                 currency=mp.currency,
@@ -204,6 +207,7 @@ async def search_global_catalog(
     rubro_id: UUID | None = Query(default=None),
     category_id: UUID | None = Query(default=None),
     subcategory_id: UUID | None = Query(default=None),
+    unit_type: str | None = Query(default=None),
     limit: int = Query(default=15, ge=1, le=50),
     db: AsyncSession = Depends(get_db),
 ) -> CatalogSearchResponse:
@@ -241,6 +245,14 @@ async def search_global_catalog(
         stmt = stmt.where(GlobalCatalogProduct.category_id == category_id)
     if subcategory_id is not None:
         stmt = stmt.where(GlobalCatalogProduct.subcategory_id == subcategory_id)
+    if unit_type and unit_type.strip():
+        try:
+            norm_unit = normalize_unit_type(unit_type, default_if_empty=False)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            ) from None
+        stmt = stmt.where(GlobalCatalogProduct.unit_type == norm_unit)
 
     if is_numeric:
         stmt = stmt.where(
@@ -372,6 +384,7 @@ async def admin_list_global_products(
     category_id: UUID | None = Query(default=None),
     subcategory_id: UUID | None = Query(default=None),
     brand: str | None = Query(default=None),
+    unit_type: str | None = Query(default=None),
     verified: bool | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
@@ -405,6 +418,14 @@ async def admin_list_global_products(
             func.unaccent(func.upper(func.coalesce(GlobalCatalogProduct.brand, literal(""))))
             == func.unaccent(literal(brand.strip().upper()))
         )
+    if unit_type is not None and unit_type.strip():
+        try:
+            norm_unit = normalize_unit_type(unit_type, default_if_empty=False)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            ) from None
+        filters.append(GlobalCatalogProduct.unit_type == norm_unit)
     if verified is not None:
         filters.append(GlobalCatalogProduct.is_verified.is_(verified))
 
@@ -486,6 +507,7 @@ async def admin_create_global_product(
             if payload.presentation and payload.presentation.strip()
             else None
         ),
+        unit_type=payload.unit_type,
         image_url=payload.image_url.strip() if payload.image_url else None,
         source=payload.source or "manual_verified",
         is_verified=payload.is_verified,
