@@ -1,0 +1,18 @@
+{
+  "name": "DondeCompro",
+  "short_name": "DondeCompro",
+  "description": "Encontrá comercios, productos, servicios y alquileres cerca tuyo en tiempo real.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#072083",
+  "theme_color": "#F85B1A",
+  "orientation": "portrait-primary",
+  "lang": "es-AR",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}

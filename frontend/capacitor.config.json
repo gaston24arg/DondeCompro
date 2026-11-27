@@ -1,0 +1,21 @@
+{
+  "appId": "app.dondecompro.mobile",
+  "appName": "DondeCompro",
+  "webDir": "out",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "https"
+  },
+  "plugins": {
+    "Geolocation": {
+      "permissions": ["location"]
+    },
+    "Camera": {
+      "permissions": ["camera"]
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#072083"
+    }
+  }
+}

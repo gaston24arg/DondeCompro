@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "DondeCompro — Buscador Local y Stock-Ventas para Comercios",
   description:
     "Encontrá hasta 5 productos y servicios en comercios cercanos sobre el mapa, o administrá tu stock, ventas POS, presupuestos y cobros con Mercado Pago.",
+  manifest: "/manifest.json",
 };
 
 export default function RootLayout({
