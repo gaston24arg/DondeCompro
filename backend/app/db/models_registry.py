@@ -29,6 +29,12 @@ from app.modules.inventory.price_adjustment_models import (
     PriceAdjustmentBatch,
     PriceAdjustmentItem,
 )
+from app.modules.inventory.system_models import (
+    AuditHistoryLog,
+    RentalBooking,
+    RentalItem,
+    SystemBrandingConfig,
+)
 from app.modules.memberships.models import (
     MembershipPricing,
     Membresia,
@@ -69,6 +75,10 @@ __all__ = [
     "CustomerAccountMovement",
     "MerchantAfipConfig",
     "FiscalInvoice",
+    "SystemBrandingConfig",
+    "AuditHistoryLog",
+    "RentalItem",
+    "RentalBooking",
     "StockMovement",
     "PriceUpdateLog",
     "PriceAdjustmentBatch",

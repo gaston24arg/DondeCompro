@@ -863,7 +863,7 @@ async def list_fiscal_invoices(
 )
 async def emit_fiscal_invoice(
     payload: FiscalInvoiceCreateIn,
-    ctx: MerchantContext = Depends(require_merchant_supervisor),
+    ctx: MerchantContext = Depends(get_current_merchant_context),
     db: AsyncSession = Depends(get_db),
 ) -> FiscalInvoiceOut:
     """Emite comprobante fiscal A/B/C (Homologación ARCA / WSFEv1) con CAE y QR oficial."""

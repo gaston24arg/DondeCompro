@@ -134,6 +134,9 @@ async def verify_email_code(db: AsyncSession, data: VerifyEmailRequest) -> Token
     user.email_verified = True
     await db.commit()
 
+    user.last_login_at = datetime.now(UTC)
+    await db.commit()
+
     return TokenPairResponse(
         access_token=create_access_token(user.id, user.global_role.value),
         refresh_token=create_refresh_token(user.id),
@@ -231,6 +234,9 @@ async def authenticate_user(db: AsyncSession, data: LoginRequest) -> TokenPairRe
             detail="Debés validar tu correo con el código de 6 dígitos antes de ingresar.",
         )
 
+    user.last_login_at = datetime.now(UTC)
+    await db.commit()
+
     return TokenPairResponse(
         access_token=create_access_token(user.id, user.global_role.value),
         refresh_token=create_refresh_token(user.id),
@@ -315,6 +321,9 @@ async def oauth_consumer_login(db: AsyncSession, data: OAuthLoginRequest) -> Tok
             user.auth_provider = provider_enum
         await db.commit()
 
+    user.last_login_at = datetime.now(UTC)
+    await db.commit()
+
     return TokenPairResponse(
         access_token=create_access_token(user.id, user.global_role.value),
         refresh_token=create_refresh_token(user.id),
@@ -343,6 +352,9 @@ async def refresh_tokens(db: AsyncSession, refresh_token: str) -> TokenPairRespo
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuario no disponible o correo no verificado.",
         )
+
+    user.last_login_at = datetime.now(UTC)
+    await db.commit()
 
     return TokenPairResponse(
         access_token=create_access_token(user.id, user.global_role.value),

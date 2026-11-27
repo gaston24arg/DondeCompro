@@ -15,6 +15,7 @@ from app.modules.reviews.router import router as reviews_router
 from app.modules.sales.router import router as sales_router
 from app.modules.subscriptions.router import router as subscriptions_router
 from app.modules.supplier_import.router import router as supplier_import_router
+from app.routers.admin_system import router as admin_system_router
 from app.routers.catalog_autocomplete import router as catalog_autocomplete_router
 from app.routers.consumer_feedback import router as consumer_feedback_router
 from app.routers.dbadmin import router as dbadmin_router
@@ -34,6 +35,7 @@ api_router.include_router(moderation_router)
 api_router.include_router(dbadmin_router)
 api_router.include_router(consumer_feedback_router)
 api_router.include_router(tenant_erp_router)
+api_router.include_router(admin_system_router)
 api_router.include_router(merchants_router)
 api_router.include_router(inventory_router)
 api_router.include_router(pos_inventory_router)

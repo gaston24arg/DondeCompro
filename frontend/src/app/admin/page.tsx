@@ -26,7 +26,9 @@ const AdminMerchantsMap = dynamic(() => import("@/components/AdminMerchantsMap")
   ),
 });
 import ConfirmDialog from "@/components/ConfirmDialog";
+import DcErrorScreen from "@/components/DcErrorScreen";
 import MaintenanceTab from "@/components/admin/MaintenanceTab";
+import SystemAdminTab from "@/components/admin/SystemAdminTab";
 import { useToast } from "@/components/ToastProvider";
 import { apiFetch, formatARS, getToken } from "@/lib/api";
 import type {
@@ -49,7 +51,8 @@ type AdminTab =
   | "memberships"
   | "payout"
   | "catalog"
-  | "maintenance";
+  | "maintenance"
+  | "system";
 
 export default function AdminGlobalPage() {
   const { toastSuccess, toastError } = useToast();
@@ -419,22 +422,11 @@ export default function AdminGlobalPage() {
 
   if (!user || (user.global_role !== "GLOBAL_ADMIN" && user.global_role !== "DB_ADMIN")) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6">
-        <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-8 max-w-md w-full text-center space-y-4">
-          <ShieldCheck className="w-12 h-12 text-[var(--color-secondary)] mx-auto" />
-          <h1 className="text-xl font-extrabold">Panel de Administración / DBAdmin</h1>
-          <p className="text-sm text-[var(--color-text-muted)]">
-            Se requiere iniciar sesión con una cuenta <strong>GLOBAL_ADMIN</strong> o{" "}
-            <strong>DB_ADMIN</strong>.
-          </p>
-          <Link
-            href="/login"
-            className="inline-block w-full py-2.5 rounded-xl font-bold text-sm bg-[var(--color-primary)] text-white"
-          >
-            Ir a Iniciar Sesión
-          </Link>
-        </div>
-      </div>
+      <DcErrorScreen
+        code="403"
+        title="Acceso restringido — Panel de Administración"
+        explanation="Se requiere iniciar sesión con una cuenta GLOBAL_ADMIN o DB_ADMIN para acceder a la administración de DondeCompro."
+      />
     );
   }
 
@@ -495,6 +487,16 @@ export default function AdminGlobalPage() {
                   ]),
               { id: "catalog" as const, label: "Catálogos Maestros", badge: pendingProducts.length + pendingServices.length, icon: Package },
               { id: "maintenance" as const, label: "Mantenimiento", badge: 0, icon: Wrench },
+              ...(isDbAdminOnly
+                ? []
+                : [
+                    {
+                      id: "system" as const,
+                      label: "Sistema, Usuarios y Backup",
+                      badge: 0,
+                      icon: ShieldCheck,
+                    },
+                  ]),
             ]
           ).map((item) => {
             const Icon = item.icon;
@@ -1414,6 +1416,9 @@ export default function AdminGlobalPage() {
 
       {/* ===================== TAB 7: MANTENIMIENTO (ARTÍCULOS, MARCAS, RUBROS Y SUBRUBROS) ===================== */}
       {tab === "maintenance" && <MaintenanceTab />}
+
+      {/* ===================== TAB 8: SISTEMA VITAL, LOGO DC, USUARIOS CLIENTES/COMERCIO, HISTORIAL Y BACKUP ===================== */}
+      {tab === "system" && !isDbAdminOnly && <SystemAdminTab />}
 
       <ConfirmDialog
         open={Boolean(confirmDeactivate)}

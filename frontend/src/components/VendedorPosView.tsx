@@ -27,7 +27,12 @@ import {
   useBarcodeScanner,
 } from "@/hooks/useBarcodeScanner";
 import { apiFetch, formatARS } from "@/lib/api";
-import { buildReceiptWhatsAppUrl, printSaleReceipt } from "@/lib/receipt";
+import {
+  buildReceiptWhatsAppUrl,
+  printFiscalInvoice,
+  printSaleReceipt,
+  type PrintableFiscalInvoice,
+} from "@/lib/receipt";
 import {
   UNIT_TYPE_OPTIONS,
   type Category,
@@ -61,6 +66,13 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [isSubmittingSale, setIsSubmittingSale] = useState(false);
   const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
+  const [emitFiscal, setEmitFiscal] = useState(false);
+  const [fiscalType, setFiscalType] = useState<"C" | "B" | "A">("C");
+  const [fiscalDoc, setFiscalDoc] = useState("");
+  const [lastFiscalInv, setLastFiscalInv] = useState<{
+    invoice: PrintableFiscalInvoice;
+    items: { name: string; qty: number; subtotal: number }[];
+  } | null>(null);
   const [tab, setTab] = useState<VendedorTab>("vender");
   const [products, setProducts] = useState<MerchantProduct[]>([]);
   const [services, setServices] = useState<MerchantService[]>([]);
@@ -258,6 +270,37 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
         setOkMsg(msg);
         toastSuccess(msg);
       }
+
+      if (emitFiscal) {
+        try {
+          const cleanDoc = fiscalDoc.replace(/\D/g, "");
+          const docTipo = cleanDoc.length === 11 ? 80 : cleanDoc.length >= 7 ? 96 : 99;
+          const inv = await apiFetch<PrintableFiscalInvoice>("/tenant/afip/invoices", {
+            method: "POST",
+            merchantId: merchant.id,
+            body: JSON.stringify({
+              sale_id: sale.id,
+              invoice_type: fiscalType,
+              receptor_doc_tipo: docTipo,
+              receptor_doc_nro: cleanDoc || "0",
+              receptor_name: customerName.trim() || "CONSUMIDOR FINAL",
+              total_amount: cartTotal.toFixed(2),
+            }),
+          });
+          setLastFiscalInv({
+            invoice: inv,
+            items: cart.map((l) => ({ name: l.name, qty: l.qty, subtotal: l.qty * l.unit_price })),
+          });
+          toastSuccess(`Factura ${inv.invoice_type} emitida en ARCA (CAE: ${inv.cae}).`);
+        } catch (afipErr) {
+          toastError(
+            afipErr instanceof Error ? afipErr.message : "No se pudo emitir factura ARCA."
+          );
+        }
+      } else {
+        setLastFiscalInv(null);
+      }
+      setFiscalDoc("");
 
       setLastCompletedSale(sale);
       setCart([]);
@@ -876,14 +919,69 @@ export default function VendedorPosView({ merchant }: VendedorPosViewProps) {
                   })}
                 </div>
 
+                {/* Opción: Facturar o NO en AFIP / ARCA (Vendedor) */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-1.5 text-xs">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span className="font-bold text-[var(--color-secondary)]">
+                      Facturar en AFIP / ARCA
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={emitFiscal}
+                      onChange={(e) => setEmitFiscal(e.target.checked)}
+                      className="accent-[var(--color-primary)] w-4 h-4"
+                    />
+                  </label>
+                  {emitFiscal && (
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <select
+                        value={fiscalType}
+                        onChange={(e) => setFiscalType(e.target.value as "C" | "B" | "A")}
+                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
+                      >
+                        <option value="C">FC C</option>
+                        <option value="B">FC B</option>
+                        <option value="A">FC A</option>
+                      </select>
+                      <input
+                        value={fiscalDoc}
+                        onChange={(e) => setFiscalDoc(e.target.value.replace(/\D/g, ""))}
+                        maxLength={11}
+                        placeholder="DNI / CUIT (opc.)"
+                        className="col-span-2 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+                      />
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   disabled={cart.length === 0}
                   onClick={handleCompleteSale}
                   className="w-full py-3 rounded-xl font-extrabold text-sm bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white shadow-md disabled:opacity-40 cursor-pointer"
                 >
-                  Cobrar Venta ({formatARS(cartTotal)})
+                  {emitFiscal
+                    ? `Cobrar y Facturar ARCA (${formatARS(cartTotal)})`
+                    : `Cobrar Venta Sin AFIP (${formatARS(cartTotal)})`}
                 </button>
+
+                {lastFiscalInv && (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs space-y-1.5">
+                    <p className="font-extrabold text-emerald-800">
+                      Factura {lastFiscalInv.invoice.invoice_type} · CAE{" "}
+                      <span className="font-mono">{lastFiscalInv.invoice.cae}</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        printFiscalInvoice(merchant, lastFiscalInv.invoice, lastFiscalInv.items)
+                      }
+                      className="w-full py-1.5 rounded-lg font-extrabold bg-[#072083] text-white cursor-pointer"
+                    >
+                      Imprimir Factura ARCA (con Logo y QR)
+                    </button>
+                  </div>
+                )}
 
                 {activeQr && (
                   <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs space-y-1.5">
