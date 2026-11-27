@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, Download, RefreshCw, Search } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
-import { API_BASE_URL, apiFetch, getToken } from "@/lib/api";
+import { API_URL, apiFetch, getToken } from "@/lib/api";
 import {
   UNIT_TYPE_OPTIONS,
   type KardexListResponse,
@@ -195,7 +195,7 @@ export default function KardexTab({
       const token = getToken();
       const qs = buildQueryParams(false);
       const res = await fetch(
-        `${API_BASE_URL}/tenant/stock/kardex/export${qs ? `?${qs}` : ""}`,
+        `${API_URL}/tenant/stock/kardex/export${qs ? `?${qs}` : ""}`,
         {
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
