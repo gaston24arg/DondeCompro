@@ -9,6 +9,7 @@ from app.modules.catalog.global_models import (
 )
 from app.modules.catalog.models import Category, MasterProduct, MasterService, Rubro
 from app.modules.geo.models import GeocodingCache, SearchDemandLog
+from app.modules.inventory.kardex_models import KardexMovement
 from app.modules.inventory.models import (
     MerchantProduct,
     MerchantService,
@@ -51,6 +52,7 @@ __all__ = [
     "MerchantSpecialHour",
     "MerchantProduct",
     "MerchantService",
+    "KardexMovement",
     "StockMovement",
     "PriceUpdateLog",
     "PriceAdjustmentBatch",

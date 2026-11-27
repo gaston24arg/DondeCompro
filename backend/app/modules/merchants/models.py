@@ -71,6 +71,9 @@ class Merchant(UUIDMixin, TimestampMixin, Base):
     vendedor_can_see_monthly_earnings: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
+    allow_negative_stock: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
 
     staff_members = relationship("MerchantUser", back_populates="merchant")
     hours = relationship("MerchantHour", back_populates="merchant", cascade="all, delete-orphan")

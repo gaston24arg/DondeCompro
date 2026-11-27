@@ -60,7 +60,7 @@ class MerchantProduct(UUIDMixin, TimestampMixin, Base):
     cost_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ARS")
     stock_qty: Mapped[Decimal] = mapped_column(
-        Numeric(12, 3), nullable=False, default=Decimal("0.000")
+        Numeric(14, 4), nullable=False, default=Decimal("0.0000")
     )
     min_stock_alert: Mapped[Decimal] = mapped_column(
         Numeric(12, 3), nullable=False, default=Decimal("0.000")
