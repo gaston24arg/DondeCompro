@@ -1,9 +1,11 @@
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -80,6 +82,10 @@ def create_app() -> FastAPI:
         return response
 
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+    uploads_dir = Path("uploads")
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
     @app.get("/health", tags=["Health"])
     async def healthcheck(db: AsyncSession = Depends(get_db)) -> dict[str, str]:

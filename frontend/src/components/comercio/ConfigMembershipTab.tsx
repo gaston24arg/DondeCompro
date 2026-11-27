@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CreditCard, Plus, Search, X } from "lucide-react";
-import { apiFetch, formatARS } from "@/lib/api";
+import { Camera, CreditCard, Image as ImageIcon, Plus, Search, X } from "lucide-react";
+import { API_URL, apiFetch, formatARS, getToken } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/receipt";
 import type {
   MembershipPricing,
   MembresiaItem,
@@ -55,12 +56,17 @@ export default function ConfigMembershipTab({
   onFail,
 }: ConfigMembershipTabProps) {
   const [editBizName, setEditBizName] = useState(merchant.business_name);
+  const [editDisplayName, setEditDisplayName] = useState(merchant.display_name || "");
+  const [editInvoiceName, setEditInvoiceName] = useState(merchant.invoice_business_name || "");
   const [editAddress, setEditAddress] = useState(merchant.address_text);
   const [editWhatsapp, setEditWhatsapp] = useState(merchant.whatsapp_number);
   const [editDesc, setEditDesc] = useState(merchant.description || "");
+  const [uploadingKind, setUploadingKind] = useState<"storefront" | "logo" | null>(null);
 
   useEffect(() => {
     setEditBizName(merchant.business_name);
+    setEditDisplayName(merchant.display_name || "");
+    setEditInvoiceName(merchant.invoice_business_name || "");
     setEditAddress(merchant.address_text);
     setEditWhatsapp(merchant.whatsapp_number);
     setEditDesc(merchant.description || "");
@@ -74,6 +80,10 @@ export default function ConfigMembershipTab({
         merchantId: merchant.id,
         body: JSON.stringify({
           business_name: editBizName.trim(),
+          display_name: editDisplayName.trim() ? editDisplayName.trim().toUpperCase() : null,
+          invoice_business_name: editInvoiceName.trim()
+            ? editInvoiceName.trim().toUpperCase()
+            : null,
           address_text: editAddress.trim(),
           whatsapp_number: editWhatsapp.trim(),
           description: editDesc.trim() || null,
@@ -83,6 +93,39 @@ export default function ConfigMembershipTab({
       await onReloadMerchant(updated);
     } catch (err) {
       onFail(err);
+    }
+  };
+
+  const handleUploadMedia = async (kind: "storefront" | "logo", file: File | null) => {
+    if (!file) return;
+    setUploadingKind(kind);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const token = getToken();
+      const res = await fetch(`${API_URL}/merchants/current/media/${kind}`, {
+        method: "POST",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          "X-Merchant-ID": merchant.id,
+        },
+        body: formData,
+      });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as { detail?: string } | null;
+        throw new Error(errBody?.detail || "No se pudo subir la imagen.");
+      }
+      const updated = (await res.json()) as Merchant;
+      onNotify(
+        kind === "storefront"
+          ? "Foto de fachada del comercio actualizada."
+          : "Logo para facturas ARCA actualizado."
+      );
+      await onReloadMerchant(updated);
+    } catch (err) {
+      onFail(err);
+    } finally {
+      setUploadingKind(null);
     }
   };
   const [rubroSearch, setRubroSearch] = useState("");
@@ -189,13 +232,35 @@ export default function ConfigMembershipTab({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Nombre del Comercio
+              Nombre Interno del Comercio
             </label>
             <input
               required
               value={editBizName}
               onChange={(e) => setEditBizName(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Nombre para Mostrar (a Usuarios)
+            </label>
+            <input
+              value={editDisplayName}
+              onChange={(e) => setEditDisplayName(e.target.value.toUpperCase())}
+              placeholder="EJ. FERRETERIA NORTE"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs uppercase"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Nombre para Imprimir en Factura ARCA
+            </label>
+            <input
+              value={editInvoiceName}
+              onChange={(e) => setEditInvoiceName(e.target.value.toUpperCase())}
+              placeholder="EJ. FERRETERIA NORTE S.R.L."
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs uppercase"
             />
           </div>
           <div>
@@ -219,6 +284,74 @@ export default function ConfigMembershipTab({
               onChange={(e) => setEditWhatsapp(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
             />
+          </div>
+        </div>
+
+        {/* Imágenes del Comercio: Fachada (para usuarios) y Logo (para factura ARCA) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-[var(--color-secondary)] flex items-center gap-1.5">
+                <Camera className="w-4 h-4 text-[var(--color-primary)]" />
+                Foto de Afuera del Comercio (Fachada)
+              </p>
+              <label className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#072083] hover:bg-[#04134D] text-white cursor-pointer">
+                {uploadingKind === "storefront" ? "Subiendo..." : "Subir foto"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => handleUploadMedia("storefront", e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Se muestra a los vecinos en el buscador para reconocer fácilmente tu local desde la
+              calle.
+            </p>
+            {merchant.storefront_image_url ? (
+              <img
+                src={resolveMediaUrl(merchant.storefront_image_url) || ""}
+                alt="Fachada del comercio"
+                className="w-full h-32 object-cover rounded-lg border border-slate-200 bg-white"
+              />
+            ) : (
+              <div className="w-full h-24 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-[11px] text-slate-400">
+                Sin foto de fachada cargada todavía
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-[var(--color-secondary)] flex items-center gap-1.5">
+                <ImageIcon className="w-4 h-4 text-[var(--color-primary)]" />
+                Logo del Comercio (para Factura ARCA)
+              </p>
+              <label className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#F85B1A] hover:bg-[#e04c10] text-white cursor-pointer">
+                {uploadingKind === "logo" ? "Subiendo..." : "Subir logo"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => handleUploadMedia("logo", e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Aparecerá automáticamente en el encabezado de tus Facturas Electrónicas ARCA.
+            </p>
+            {merchant.logo_image_url ? (
+              <img
+                src={resolveMediaUrl(merchant.logo_image_url) || ""}
+                alt="Logo del comercio"
+                className="h-24 max-w-full object-contain rounded-lg border border-slate-200 bg-white p-2"
+              />
+            ) : (
+              <div className="w-full h-24 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-[11px] text-slate-400">
+                Sin logo cargado todavía
+              </div>
+            )}
           </div>
         </div>
         <div className="flex flex-col sm:flex-row gap-3 items-end">

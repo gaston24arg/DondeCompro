@@ -12,9 +12,11 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
 import { apiFetch, formatARS } from "@/lib/api";
-import type { MerchantProduct } from "@/lib/types";
+import { printFiscalInvoice } from "@/lib/receipt";
+import type { Merchant, MerchantProduct } from "@/lib/types";
 
 interface ErpTabProps {
+  merchant: Merchant;
   merchantId: string;
   products: MerchantProduct[];
   onRefreshInventory: () => Promise<void> | void;
@@ -79,6 +81,9 @@ interface FiscalInvoiceItem {
   punto_venta: number;
   cbte_numero: number;
   receptor_name: string;
+  receptor_doc_nro?: string;
+  net_amount: string;
+  iva_amount: string;
   total_amount: string;
   cae: string;
   cae_vto: string;
@@ -87,7 +92,7 @@ interface FiscalInvoiceItem {
   created_at: string;
 }
 
-export default function ErpTab({ merchantId, products, onRefreshInventory }: ErpTabProps) {
+export default function ErpTab({ merchant, merchantId, products, onRefreshInventory }: ErpTabProps) {
   const { toastSuccess, toastError } = useToast();
   const [subTab, setSubTab] = useState<"purchases" | "accounts" | "afip">("purchases");
 
@@ -1108,14 +1113,23 @@ export default function ErpTab({ merchantId, products, onRefreshInventory }: Erp
                       {inv.cae} ({inv.cae_vto})
                     </td>
                     <td className="p-2">
-                      <a
-                        href={inv.qr_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[var(--color-primary)] font-bold underline"
-                      >
-                        Ver QR Oficial
-                      </a>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => printFiscalInvoice(merchant, inv)}
+                          className="px-2.5 py-1 rounded-lg bg-[#072083] hover:bg-[#04134D] text-white font-bold cursor-pointer"
+                        >
+                          Imprimir Factura
+                        </button>
+                        <a
+                          href={inv.qr_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[var(--color-primary)] font-bold underline"
+                        >
+                          QR ARCA
+                        </a>
+                      </div>
                     </td>
                   </tr>
                 ))}

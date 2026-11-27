@@ -44,6 +44,8 @@ class MerchantHourOut(BaseModel):
 
 class MerchantCreate(BaseModel):
     business_name: str = Field(min_length=2, max_length=180)
+    display_name: str | None = Field(default=None, max_length=180)
+    invoice_business_name: str | None = Field(default=None, max_length=180)
     tax_id: str | None = Field(default=None, max_length=32)
     description: str | None = None
     address_text: str = Field(min_length=3, max_length=255)
@@ -60,7 +62,7 @@ class MerchantCreate(BaseModel):
     )
     hours: list[MerchantHourIn] = Field(default_factory=list)
 
-    @field_validator("business_name", "description")
+    @field_validator("business_name", "display_name", "invoice_business_name", "description")
     @classmethod
     def _moderate_fields(cls, v: str | None) -> str | None:
         return assert_clean_text(v, "comercio")
@@ -68,6 +70,10 @@ class MerchantCreate(BaseModel):
 
 class MerchantUpdate(BaseModel):
     business_name: str | None = Field(default=None, min_length=2, max_length=180)
+    display_name: str | None = Field(default=None, max_length=180)
+    invoice_business_name: str | None = Field(default=None, max_length=180)
+    storefront_image_url: str | None = None
+    logo_image_url: str | None = None
     tax_id: str | None = Field(default=None, max_length=32)
     description: str | None = None
     address_text: str | None = Field(default=None, min_length=3, max_length=255)
@@ -92,6 +98,10 @@ class MerchantUpdate(BaseModel):
 class MerchantOut(BaseModel):
     id: UUID
     business_name: str
+    display_name: str | None = None
+    invoice_business_name: str | None = None
+    storefront_image_url: str | None = None
+    logo_image_url: str | None = None
     slug: str
     tax_id: str | None
     description: str | None

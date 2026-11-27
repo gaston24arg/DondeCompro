@@ -48,7 +48,12 @@ import {
 } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { geocodeExactAddress } from "@/lib/locations";
-import { buildReceiptWhatsAppUrl, printSaleReceipt } from "@/lib/receipt";
+import {
+  buildReceiptWhatsAppUrl,
+  printFiscalInvoice,
+  printSaleReceipt,
+  type PrintableFiscalInvoice,
+} from "@/lib/receipt";
 import {
   BUSINESS_ACTIVITY_OPTIONS,
   UNIT_TYPE_OPTIONS,
@@ -190,6 +195,13 @@ export default function MerchantPortalPage() {
   const [payMethod, setPayMethod] = useState<"CASH" | "MP_TRANSFER" | "MP_QR" | "MP_POSNET">(
     "CASH"
   );
+  const [emitFiscalInvoice, setEmitFiscalInvoice] = useState(false);
+  const [fiscalInvoiceType, setFiscalInvoiceType] = useState<"C" | "B" | "A">("C");
+  const [fiscalReceptorDoc, setFiscalReceptorDoc] = useState("");
+  const [lastFiscalInvoice, setLastFiscalInvoice] = useState<{
+    invoice: PrintableFiscalInvoice;
+    items: { name: string; qty: number; subtotal: number }[];
+  } | null>(null);
   const [activeQr, setActiveQr] = useState<{
     qr_data: string;
     mp_external_reference: string;
@@ -677,8 +689,39 @@ export default function MerchantPortalPage() {
         notify(`Venta ${sale.sale_number} cobrada correctamente (${payMethod}).`);
       }
 
+      if (emitFiscalInvoice) {
+        try {
+          const cleanDoc = fiscalReceptorDoc.replace(/\D/g, "");
+          const docTipo = cleanDoc.length === 11 ? 80 : cleanDoc.length >= 7 ? 96 : 99;
+          const inv = await apiFetch<PrintableFiscalInvoice>("/tenant/afip/invoices", {
+            method: "POST",
+            merchantId: activeMerchant.id,
+            body: JSON.stringify({
+              sale_id: sale.id,
+              invoice_type: fiscalInvoiceType,
+              receptor_doc_tipo: docTipo,
+              receptor_doc_nro: cleanDoc || "0",
+              receptor_name: customerName.trim() || "CONSUMIDOR FINAL",
+              total_amount: cartTotal.toFixed(2),
+            }),
+          });
+          const invItems = cart.map((l) => ({
+            name: l.name,
+            qty: l.qty,
+            subtotal: l.qty * l.unit_price,
+          }));
+          setLastFiscalInvoice({ invoice: inv, items: invItems });
+          notify(`Factura ${inv.invoice_type} emitida en ARCA (CAE: ${inv.cae}).`);
+        } catch (afipErr) {
+          fail(afipErr);
+        }
+      } else {
+        setLastFiscalInvoice(null);
+      }
+
       setCart([]);
       setCustomerName("");
+      setFiscalReceptorDoc("");
       await loadMerchantData(activeMerchant);
     } catch (err) {
       fail(err);
@@ -1997,6 +2040,46 @@ export default function MerchantPortalPage() {
                   })}
                 </div>
 
+                {/* Opción: Facturar o NO en AFIP / ARCA */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-2 text-xs">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span className="font-bold text-[var(--color-secondary)]">
+                      Facturar esta venta en AFIP / ARCA
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={emitFiscalInvoice}
+                      onChange={(e) => setEmitFiscalInvoice(e.target.checked)}
+                      className="accent-[var(--color-primary)] w-4 h-4"
+                    />
+                  </label>
+                  <p className="text-[10px] text-slate-500">
+                    {emitFiscalInvoice
+                      ? "Se emitirá comprobante fiscal con CAE y QR en ARCA al cobrar."
+                      : "Venta interna sin informar a AFIP / ARCA."}
+                  </p>
+                  {emitFiscalInvoice && (
+                    <div className="grid grid-cols-3 gap-1.5 pt-1">
+                      <select
+                        value={fiscalInvoiceType}
+                        onChange={(e) => setFiscalInvoiceType(e.target.value as "C" | "B" | "A")}
+                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
+                      >
+                        <option value="C">Factura C</option>
+                        <option value="B">Factura B</option>
+                        <option value="A">Factura A</option>
+                      </select>
+                      <input
+                        value={fiscalReceptorDoc}
+                        onChange={(e) => setFiscalReceptorDoc(e.target.value.replace(/\D/g, ""))}
+                        maxLength={11}
+                        placeholder="DNI / CUIT (opcional)"
+                        className="col-span-2 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+                      />
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -2004,7 +2087,7 @@ export default function MerchantPortalPage() {
                     onClick={handleCheckoutSale}
                     className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white disabled:opacity-40 cursor-pointer"
                   >
-                    Cobrar venta
+                    {emitFiscalInvoice ? "Cobrar y Facturar (ARCA)" : "Cobrar venta (Sin AFIP)"}
                   </button>
                   <button
                     type="button"
@@ -2015,6 +2098,28 @@ export default function MerchantPortalPage() {
                     Guardar Presupuesto
                   </button>
                 </div>
+
+                {lastFiscalInvoice && (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-2 text-xs">
+                    <p className="font-extrabold text-emerald-800">
+                      Factura {lastFiscalInvoice.invoice.invoice_type} autorizada · CAE{" "}
+                      <span className="font-mono">{lastFiscalInvoice.invoice.cae}</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        printFiscalInvoice(
+                          activeMerchant,
+                          lastFiscalInvoice.invoice,
+                          lastFiscalInvoice.items
+                        )
+                      }
+                      className="w-full py-2 rounded-lg font-extrabold bg-[#072083] hover:bg-[#04134D] text-white cursor-pointer"
+                    >
+                      Imprimir Factura ARCA (con Logo y QR)
+                    </button>
+                  </div>
+                )}
 
                 {activeQr && (
                   <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2 text-xs">
@@ -2143,6 +2248,7 @@ export default function MerchantPortalPage() {
         {/* TAB ERP: COMPRAS A PROVEEDORES, CUENTAS CORRIENTES Y AFIP/ARCA */}
         {activeMerchant && tab === "erp" && (
           <ErpTab
+            merchant={activeMerchant}
             merchantId={activeMerchant.id}
             products={myProducts}
             onRefreshInventory={() => loadMerchantData(activeMerchant)}

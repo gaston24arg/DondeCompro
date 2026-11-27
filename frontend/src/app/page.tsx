@@ -17,7 +17,9 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch, formatARS, getToken } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/receipt";
 import LandingHome from "@/components/LandingHome";
+import SearchFeedbackModal, { type PendingSearchSession } from "@/components/SearchFeedbackModal";
 import { useToast } from "@/components/ToastProvider";
 import {
   DEFAULT_NEUQUEN_LOCATION,
@@ -114,6 +116,7 @@ export default function ConsumerHomePage() {
   const [locError, setLocError] = useState<string | null>(null);
 
   const [results, setResults] = useState<ConsumerMerchantMatch[]>([]);
+  const [pendingFeedback, setPendingFeedback] = useState<PendingSearchSession | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(null);
@@ -175,6 +178,18 @@ export default function ConsumerHomePage() {
             localStorage.setItem("dc_search_history", JSON.stringify(next));
             return next;
           });
+          const pendingSession: PendingSearchSession = {
+            terms: qList,
+            scope: customScope ?? scope,
+            merchants: res.results.slice(0, 8).map((r) => ({
+              id: r.merchant_id,
+              name: r.business_name,
+            })),
+            latitude: customCoords?.lat ?? latitude,
+            longitude: customCoords?.lon ?? longitude,
+            timestamp: Date.now(),
+          };
+          localStorage.setItem("dc_pending_search_feedback", JSON.stringify(pendingSession));
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Error al buscar comercios.";
@@ -209,6 +224,36 @@ export default function ConsumerHomePage() {
     setIsAuthenticated(loggedIn);
     setAuthChecked(true);
     if (!loggedIn) return;
+
+    // Al volver a ingresar, preguntar si encontró lo que buscaba en su sesión anterior
+    try {
+      const rawPending = localStorage.getItem("dc_pending_search_feedback");
+      if (rawPending) {
+        const parsed = JSON.parse(rawPending) as PendingSearchSession;
+        if (parsed.terms && parsed.terms.length > 0) {
+          setPendingFeedback(parsed);
+        }
+      }
+    } catch {
+      // Ignorar datos corruptos en localStorage
+    }
+
+    const onVisibilityReturn = () => {
+      if (document.visibilityState === "visible") {
+        try {
+          const raw = localStorage.getItem("dc_pending_search_feedback");
+          if (raw) {
+            const parsed = JSON.parse(raw) as PendingSearchSession;
+            if (Date.now() - parsed.timestamp > 20_000) {
+              setPendingFeedback(parsed);
+            }
+          }
+        } catch {
+          // noop
+        }
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityReturn);
 
     const saved = loadSavedLocation();
     if (saved) {
@@ -847,6 +892,15 @@ export default function ConsumerHomePage() {
                         : "border-slate-200"
                     }`}
                   >
+                    {m.storefront_image_url && (
+                      <div className="mb-3 -mt-1 -mx-1 overflow-hidden rounded-xl border border-slate-200">
+                        <img
+                          src={resolveMediaUrl(m.storefront_image_url) || ""}
+                          alt={`Fachada de ${m.business_name}`}
+                          className="w-full h-32 object-cover"
+                        />
+                      </div>
+                    )}
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -1293,6 +1347,16 @@ export default function ConsumerHomePage() {
             </div>
           </div>
         </div>
+      )}
+
+      {pendingFeedback && (
+        <SearchFeedbackModal
+          session={pendingFeedback}
+          onClose={() => {
+            localStorage.removeItem("dc_pending_search_feedback");
+            setPendingFeedback(null);
+          }}
+        />
       )}
     </div>
   );

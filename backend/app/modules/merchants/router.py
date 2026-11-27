@@ -1,6 +1,8 @@
+from pathlib import Path
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -23,6 +25,7 @@ from app.modules.merchants.schemas import (
     StaffMemberOut,
     StaffUpdateRequest,
 )
+from app.services.content_moderation import check_image_content
 
 router = APIRouter(prefix="/merchants", tags=["Comercios, Horarios y Sub-usuarios"])
 
@@ -59,6 +62,44 @@ async def update_current_merchant(
     db: AsyncSession = Depends(get_db),
 ) -> MerchantOut:
     return await service.update_merchant(db, ctx.merchant, payload)
+
+
+@router.post("/current/media/{kind}", response_model=MerchantOut)
+async def upload_merchant_media(
+    kind: Literal["storefront", "logo"],
+    file: UploadFile = File(...),
+    ctx: MerchantContext = Depends(require_merchant_supervisor),
+    db: AsyncSession = Depends(get_db),
+) -> MerchantOut:
+    """Sube y modera la foto de fachada (storefront) o logo del comercio para facturas ARCA."""
+    data = await file.read()
+    mod = await check_image_content(
+        data,
+        content_type=file.content_type,
+        filename=file.filename,
+    )
+    if not mod.allowed or not mod.detected_format:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=mod.reason or "La imagen no cumple con las políticas de contenido.",
+        )
+
+    ext_map = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+    ext = ext_map.get(mod.detected_format, "jpg")
+    dest_dir = Path("uploads") / "merchants"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{ctx.merchant.id}_{kind}.{ext}"
+    (dest_dir / filename).write_bytes(data)
+
+    public_url = f"/uploads/merchants/{filename}"
+    if kind == "storefront":
+        ctx.merchant.storefront_image_url = public_url
+    else:
+        ctx.merchant.logo_image_url = public_url
+
+    await db.commit()
+    await db.refresh(ctx.merchant)
+    return await service.serialize_merchant(db, ctx.merchant, my_role=ctx.merchant_role)
 
 
 @router.put("/current/hours", response_model=MerchantOut)

@@ -92,6 +92,10 @@ export interface MerchantHour {
 export interface Merchant {
   id: string;
   business_name: string;
+  display_name?: string | null;
+  invoice_business_name?: string | null;
+  storefront_image_url?: string | null;
+  logo_image_url?: string | null;
   slug: string;
   tax_id: string | null;
   description: string | null;
@@ -137,6 +141,9 @@ export interface MatchedOffering {
 export interface ConsumerMerchantMatch {
   merchant_id: string;
   business_name: string;
+  business_activity?: string;
+  storefront_image_url?: string | null;
+  logo_image_url?: string | null;
   slug: string;
   address_text: string;
   city: string;

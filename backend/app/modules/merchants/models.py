@@ -32,6 +32,10 @@ class Merchant(UUIDMixin, TimestampMixin, Base):
     __table_args__ = (Index("idx_merchants_location_gist", "location", postgresql_using="gist"),)
 
     business_name: Mapped[str] = mapped_column(String(180), nullable=False)
+    display_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    invoice_business_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    storefront_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    logo_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     slug: Mapped[str] = mapped_column(String(200), unique=True, nullable=False, index=True)
     tax_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -74,6 +74,10 @@ async def serialize_merchant(
     return MerchantOut(
         id=loaded.id,
         business_name=loaded.business_name,
+        display_name=loaded.display_name,
+        invoice_business_name=loaded.invoice_business_name,
+        storefront_image_url=loaded.storefront_image_url,
+        logo_image_url=loaded.logo_image_url,
         slug=loaded.slug,
         tax_id=loaded.tax_id,
         description=loaded.description,
@@ -125,6 +129,10 @@ async def create_merchant(db: AsyncSession, user: User, data: MerchantCreate) ->
 
     merchant = Merchant(
         business_name=data.business_name.strip(),
+        display_name=data.display_name.strip().upper() if data.display_name else None,
+        invoice_business_name=(
+            data.invoice_business_name.strip().upper() if data.invoice_business_name else None
+        ),
         slug=slug,
         tax_id=data.tax_id,
         description=data.description,

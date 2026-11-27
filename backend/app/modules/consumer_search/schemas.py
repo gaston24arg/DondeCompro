@@ -56,6 +56,8 @@ class ConsumerMerchantMatchOut(BaseModel):
     merchant_id: UUID
     business_name: str
     business_activity: str = "ARTICULOS_Y_SERVICIOS"
+    storefront_image_url: str | None = None
+    logo_image_url: str | None = None
     slug: str
     address_text: str
     city: str
