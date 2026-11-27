@@ -25,6 +25,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import { useToast } from "@/components/ToastProvider";
 import VendedorPosView from "@/components/VendedorPosView";
 import AnalyticsTab from "@/components/comercio/AnalyticsTab";
+import BulkPriceAdjustmentModal from "@/components/comercio/BulkPriceAdjustmentModal";
 import ConfigMembershipTab from "@/components/comercio/ConfigMembershipTab";
 import MpSetupTab from "@/components/comercio/MpSetupTab";
 import StaffTab from "@/components/comercio/StaffTab";
@@ -138,6 +139,13 @@ export default function MerchantPortalPage() {
   const [bulkPercent, setBulkPercent] = useState("10");
   const [bulkRound, setBulkRound] = useState("100");
   const [bulkTarget, setBulkTarget] = useState<"PRODUCT" | "SERVICE" | "ALL">("PRODUCT");
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bulkModalTab, setBulkModalTab] = useState<"new" | "history">("new");
+  const [recentBulkUndo, setRecentBulkUndo] = useState<{
+    batchId: string;
+    affectedCount: number;
+    percentage: string;
+  } | null>(null);
 
   // Ajuste de stock
   const [adjProductId, setAdjProductId] = useState("");
@@ -1222,52 +1230,82 @@ export default function MerchantPortalPage() {
         {/* TAB 1: CATÁLOGO Y ACTUALIZACIÓN MASIVA DE PRECIOS */}
         {activeMerchant && tab === "catalog" && (
           <div className="space-y-6">
-            {/* Actualización masiva */}
-            <form
-              onSubmit={handleBulkPriceUpdate}
-              className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-end gap-3"
-            >
-              <div className="flex items-center gap-2 mr-auto">
-                <div className="w-9 h-9 rounded-xl bg-[var(--color-accent)]/20 text-[var(--color-secondary)] flex items-center justify-center">
+            {/* Banner temporal "Deshacer ahora" tras confirmar una remarcación masiva */}
+            {recentBulkUndo && (
+              <div className="bg-emerald-50 border border-emerald-300 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                <p className="text-xs font-bold text-emerald-900">
+                  Remarcación aplicada ({Number(recentBulkUndo.percentage) > 0 ? `+${recentBulkUndo.percentage}%` : `${recentBulkUndo.percentage}%`} en {recentBulkUndo.affectedCount} artículos).
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await apiFetch(
+                          `/tenant/prices/bulk-adjust/${recentBulkUndo.batchId}/revert`,
+                          { method: "POST", merchantId: activeMerchant.id }
+                        );
+                        setRecentBulkUndo(null);
+                        notify("Remarcación revertida. Se restauraron los precios anteriores.");
+                        await loadMerchantData(activeMerchant);
+                      } catch (err) {
+                        fail(err);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer"
+                  >
+                    Deshacer ahora
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRecentBulkUndo(null)}
+                    className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Remarcación Masiva Inteligente (Preview + Commit + Reversión) */}
+            <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[var(--color-accent)]/20 text-[var(--color-secondary)] flex items-center justify-center shrink-0">
                   <Percent className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm">Actualización Masiva de Precios</h3>
+                  <h3 className="font-extrabold text-sm text-[var(--color-secondary)]">
+                    Remarcación Masiva de Precios por Porcentaje
+                  </h3>
                   <p className="text-xs text-[var(--color-text-muted)]">
-                    Ajustá porcentualmente todo tu catálogo con redondeo automático
+                    Filtrá por rubro, categoría, subcategoría o marca, previsualizá los cambios con
+                    redondeo comercial y revertí en 1 clic si lo necesitás.
                   </p>
                 </div>
               </div>
-              <select
-                value={bulkTarget}
-                onChange={(e) => setBulkTarget(e.target.value as "PRODUCT" | "SERVICE" | "ALL")}
-                className="rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
-              >
-                <option value="PRODUCT">Solo Productos</option>
-                <option value="SERVICE">Solo Servicios</option>
-                <option value="ALL">Productos y Servicios</option>
-              </select>
-              <input
-                type="number"
-                value={bulkPercent}
-                onChange={(e) => setBulkPercent(e.target.value)}
-                placeholder="% (ej. 10)"
-                className="w-24 rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
-              />
-              <input
-                type="number"
-                value={bulkRound}
-                onChange={(e) => setBulkRound(e.target.value)}
-                placeholder="Redondeo"
-                className="w-24 rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg text-xs font-bold bg-[var(--color-secondary)] hover:bg-[var(--color-secondary-dark)] text-white cursor-pointer"
-              >
-                Aplicar ajuste
-              </button>
-            </form>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkModalTab("history");
+                    setShowBulkModal(true);
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 hover:bg-slate-100 text-[var(--color-secondary)] cursor-pointer"
+                >
+                  Historial y Reversiones
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkModalTab("new");
+                    setShowBulkModal(true);
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white shadow-sm cursor-pointer"
+                >
+                  Remarcar Precios
+                </button>
+              </div>
+            </div>
 
             {/* Selección desde Tablas Generales (Productos y Servicios) */}
             <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
@@ -2089,6 +2127,29 @@ export default function MerchantPortalPage() {
             onReloadMerchant={loadMerchantData}
             onNotify={notify}
             onFail={fail}
+          />
+        )}
+
+        {/* Modal Interactivo de Remarcación Masiva de Precios */}
+        {activeMerchant && (
+          <BulkPriceAdjustmentModal
+            open={showBulkModal}
+            initialTab={bulkModalTab}
+            merchantId={activeMerchant.id}
+            merchantName={activeMerchant.business_name}
+            myProducts={myProducts}
+            onClose={() => setShowBulkModal(false)}
+            onCommitted={(batchId, affectedCount, percentage) => {
+              setRecentBulkUndo({ batchId, affectedCount, percentage });
+              setTimeout(() => {
+                setRecentBulkUndo((cur) => (cur?.batchId === batchId ? null : cur));
+              }, 12000);
+              void loadMerchantData(activeMerchant);
+            }}
+            onReverted={() => {
+              setRecentBulkUndo(null);
+              void loadMerchantData(activeMerchant);
+            }}
           />
         )}
       </div>

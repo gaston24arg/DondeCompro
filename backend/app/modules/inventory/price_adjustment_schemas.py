@@ -43,6 +43,7 @@ class BulkPricePreviewRequest(BaseModel):
 
 class BulkPricePreviewItemOut(BaseModel):
     product_id: UUID
+    barcode: str | None = None
     product_name: str
     brand: str | None = None
     previous_cost_price: Decimal | None = None
@@ -67,6 +68,10 @@ class BulkPricePreviewResponse(BaseModel):
     items: list[BulkPricePreviewItemOut]
 
 
+class BulkPriceCommitRequest(BaseModel):
+    excluded_product_ids: list[UUID] = Field(default_factory=list)
+
+
 class BulkPriceCommitResponse(BaseModel):
     batch_id: UUID
     status: str
@@ -86,6 +91,7 @@ class BulkPriceRevertResponse(BaseModel):
 class BulkPriceHistoryItemOut(BaseModel):
     batch_id: UUID
     status: str
+    user_name: str | None = None
     percentage: Decimal
     apply_to: str
     target_margin_percent: Decimal | None = None

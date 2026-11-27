@@ -2,12 +2,13 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import MerchantContext, require_merchant_supervisor
 from app.modules.inventory.price_adjustment_schemas import (
+    BulkPriceCommitRequest,
     BulkPriceCommitResponse,
     BulkPriceHistoryResponse,
     BulkPricePreviewRequest,
@@ -35,11 +36,15 @@ async def preview_bulk_price_adjustment(
 @router.post("/{batch_id}/commit", response_model=BulkPriceCommitResponse)
 async def commit_bulk_price_adjustment(
     batch_id: UUID,
+    payload: BulkPriceCommitRequest | None = Body(default=None),
     ctx: MerchantContext = Depends(require_merchant_supervisor),
     db: AsyncSession = Depends(get_db),
 ) -> BulkPriceCommitResponse:
     """Aplica de forma atómica (FOR UPDATE) el lote de remarcación y registra auditoría."""
-    return await service.commit_bulk_price_batch(db, ctx, batch_id)
+    excluded = payload.excluded_product_ids if payload else None
+    return await service.commit_bulk_price_batch(
+        db, ctx, batch_id, excluded_product_ids=excluded
+    )
 
 
 @router.get("/history", response_model=BulkPriceHistoryResponse)

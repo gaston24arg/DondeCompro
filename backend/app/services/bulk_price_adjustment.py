@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import MerchantContext
+from app.modules.auth.models import User
 from app.modules.catalog.global_models import CatalogRubro, GlobalCatalogProduct
 from app.modules.catalog.models import MasterProduct, Rubro
 from app.modules.inventory.models import MerchantProduct, PriceUpdateLog
@@ -236,6 +237,7 @@ async def create_bulk_price_preview(
         preview_items.append(
             BulkPricePreviewItemOut(
                 product_id=mp.id,
+                barcode=master.ean_barcode or mp.internal_sku,
                 product_name=master.name,
                 brand=brand_name,
                 previous_cost_price=mp.cost_price,
@@ -297,6 +299,7 @@ async def commit_bulk_price_batch(
     db: AsyncSession,
     ctx: MerchantContext,
     batch_id: UUID,
+    excluded_product_ids: list[UUID] | None = None,
 ) -> BulkPriceCommitResponse:
     """Confirma el lote en una transacción atómica bloqueando los artículos con FOR UPDATE."""
     batch = (
@@ -332,7 +335,17 @@ async def commit_bulk_price_batch(
             ),
         )
 
-    product_ids = [it.product_id for it in batch.items]
+    excluded_set = set(excluded_product_ids or [])
+    if excluded_set:
+        # Eliminar del batch los artículos destildados antes de confirmar
+        to_remove = [it for it in batch.items if it.product_id in excluded_set]
+        for rem in to_remove:
+            await db.delete(rem)
+        active_items = [it for it in batch.items if it.product_id not in excluded_set]
+    else:
+        active_items = list(batch.items)
+
+    product_ids = [it.product_id for it in active_items]
     products_map: dict[UUID, MerchantProduct] = {}
     if product_ids:
         locked_prods = (
@@ -351,7 +364,7 @@ async def commit_bulk_price_batch(
     logs_created = 0
     note = f"bulk_percentage_adjustment:{batch.id} ({batch.percentage}% sobre {batch.apply_to})"
 
-    for it in batch.items:
+    for it in active_items:
         mp = products_map.get(it.product_id)
         if mp is None:
             continue
@@ -412,13 +425,14 @@ async def list_bulk_price_history(
     )
     rows = (
         await db.execute(
-            select(PriceAdjustmentBatch)
+            select(PriceAdjustmentBatch, User.full_name)
+            .outerjoin(User, User.id == PriceAdjustmentBatch.user_id)
             .where(*base_filter)
             .order_by(PriceAdjustmentBatch.created_at.desc())
             .offset(offset)
             .limit(limit)
         )
-    ).scalars().all()
+    ).all()
 
     return BulkPriceHistoryResponse(
         total=total,
@@ -428,6 +442,7 @@ async def list_bulk_price_history(
             BulkPriceHistoryItemOut(
                 batch_id=b.id,
                 status=b.status,
+                user_name=user_name,
                 percentage=b.percentage,
                 apply_to=b.apply_to,
                 target_margin_percent=b.target_margin_percent,
@@ -438,7 +453,7 @@ async def list_bulk_price_history(
                 committed_at=b.committed_at,
                 reverted_at=b.reverted_at,
             )
-            for b in rows
+            for b, user_name in rows
         ],
     )
 
