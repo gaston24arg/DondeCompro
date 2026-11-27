@@ -453,3 +453,29 @@ export interface MerchantBillingMethod {
   next_billing_date: string | null;
   updated_at: string;
 }
+
+export interface KardexMovementItem {
+  id: string;
+  tenant_id: string;
+  product_id: string;
+  barcode: string | null;
+  product_name: string;
+  unit_type: string;
+  movement_type: string;
+  quantity_delta: string;
+  previous_stock: string;
+  resulting_stock: string;
+  reason_code: string;
+  notes: string | null;
+  user_id: string | null;
+  created_at: string;
+}
+
+export interface KardexListResponse {
+  items: KardexMovementItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  opening_balance: string | null;
+  closing_balance: string | null;
+}

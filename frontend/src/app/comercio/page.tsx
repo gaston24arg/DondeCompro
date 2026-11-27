@@ -28,6 +28,7 @@ import VendedorPosView from "@/components/VendedorPosView";
 import AnalyticsTab from "@/components/comercio/AnalyticsTab";
 import BulkPriceAdjustmentModal from "@/components/comercio/BulkPriceAdjustmentModal";
 import ConfigMembershipTab from "@/components/comercio/ConfigMembershipTab";
+import KardexTab from "@/components/comercio/KardexTab";
 import SupplierImportModal from "@/components/comercio/SupplierImportModal";
 import {
   lookupBarcode,
@@ -2108,115 +2109,14 @@ export default function MerchantPortalPage() {
           </div>
         )}
 
-        {/* TAB 3: STOCK Y KARDEX */}
+        {/* TAB 3: STOCK Y KARDEX AVANZADO */}
         {activeMerchant && tab === "stock" && canUsePosFeatures && (
-          <div className="space-y-5">
-            <form
-              onSubmit={handleStockAdjust}
-              className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
-            >
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold mb-1">Producto</label>
-                <select
-                  value={adjProductId}
-                  onChange={(e) => setAdjProductId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
-                >
-                  {myProducts.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.master_name} (Actual: {Number(p.stock_qty)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Movimiento</label>
-                <select
-                  value={adjType}
-                  onChange={(e) =>
-                    setAdjType(
-                      e.target.value as "IN_PURCHASE" | "ADJUSTMENT_IN" | "ADJUSTMENT_OUT"
-                    )
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
-                >
-                  <option value="IN_PURCHASE">Ingreso compra (+)</option>
-                  <option value="ADJUSTMENT_IN">Ajuste positivo (+)</option>
-                  <option value="ADJUSTMENT_OUT">Ajuste negativo (-)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Cantidad</label>
-                <input
-                  type="number"
-                  step="0.001"
-                  required
-                  value={adjQty}
-                  onChange={(e) => setAdjQty(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
-                />
-              </div>
-              <button
-                type="submit"
-                className="py-2 px-4 rounded-lg text-xs font-bold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white cursor-pointer"
-              >
-                Registrar
-              </button>
-            </form>
-
-            <div className="bg-[var(--color-surface)] border border-slate-200 rounded-2xl p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-bold text-sm">Movimientos recientes (Kardex)</h3>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadCsv(
-                      `kardex_${activeMerchant.slug}.csv`,
-                      ["Fecha", "Tipo", "Variacion", "Saldo Final", "Notas"],
-                      movements.map((mv) => [
-                        new Date(mv.created_at).toLocaleString("es-AR"),
-                        mv.movement_type,
-                        mv.qty_delta,
-                        mv.balance_after,
-                        mv.notes || "",
-                      ])
-                    )
-                  }
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-[var(--color-secondary)] cursor-pointer"
-                >
-                  Exportar CSV (Excel)
-                </button>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-[var(--color-text-muted)] uppercase">
-                    <tr>
-                      <th className="p-2">Tipo</th>
-                      <th className="p-2">Variación</th>
-                      <th className="p-2">Saldo Final</th>
-                      <th className="p-2">Notas</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {movements.map((mv) => (
-                      <tr key={mv.id}>
-                        <td className="p-2 font-bold">{mv.movement_type}</td>
-                        <td
-                          className={`p-2 font-bold ${
-                            Number(mv.qty_delta) >= 0 ? "text-emerald-600" : "text-red-600"
-                          }`}
-                        >
-                          {Number(mv.qty_delta) >= 0 ? `+${Number(mv.qty_delta)}` : Number(mv.qty_delta)}
-                        </td>
-                        <td className="p-2 font-semibold">{Number(mv.balance_after)}</td>
-                        <td className="p-2 text-[var(--color-text-muted)]">{mv.notes || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+          <KardexTab
+            merchantId={activeMerchant.id}
+            merchantSlug={activeMerchant.slug}
+            products={myProducts}
+            onAdjusted={() => loadMerchantData(activeMerchant)}
+          />
         )}
 
         {/* TAB 4: PRESUPUESTOS */}
