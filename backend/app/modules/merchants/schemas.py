@@ -3,9 +3,10 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.modules.catalog.schemas import RubroOut
+from app.services.content_moderation import assert_clean_text
 from app.shared.enums import (
     MerchantApprovalStatus,
     MerchantRole,
@@ -57,6 +58,11 @@ class MerchantCreate(BaseModel):
     )
     hours: list[MerchantHourIn] = Field(default_factory=list)
 
+    @field_validator("business_name", "description")
+    @classmethod
+    def _moderate_fields(cls, v: str | None) -> str | None:
+        return assert_clean_text(v, "comercio")
+
 
 class MerchantUpdate(BaseModel):
     business_name: str | None = Field(default=None, min_length=2, max_length=180)
@@ -73,6 +79,11 @@ class MerchantUpdate(BaseModel):
     vendedor_can_see_daily_earnings: bool | None = None
     vendedor_can_see_monthly_earnings: bool | None = None
     rubro_ids: list[UUID] | None = None
+
+    @field_validator("business_name", "description")
+    @classmethod
+    def _moderate_fields(cls, v: str | None) -> str | None:
+        return assert_clean_text(v, "comercio")
 
 
 class MerchantOut(BaseModel):

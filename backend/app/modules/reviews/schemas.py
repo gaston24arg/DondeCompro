@@ -2,8 +2,9 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.services.content_moderation import assert_clean_text
 from app.shared.enums import ReviewStatus
 
 
@@ -17,9 +18,20 @@ class ReviewCreateRequest(BaseModel):
         description="Código del ticket POS para marcar la reseña como compra verificada",
     )
 
+    @field_validator("comment")
+    @classmethod
+    def _moderate_comment(cls, v: str | None) -> str | None:
+        return assert_clean_text(v, "comentario")
+
 
 class ReviewReplyRequest(BaseModel):
     reply: str = Field(min_length=2, max_length=1000)
+
+    @field_validator("reply")
+    @classmethod
+    def _moderate_reply(cls, v: str) -> str:
+        assert_clean_text(v, "respuesta")
+        return v
 
 
 class ReviewOut(BaseModel):
