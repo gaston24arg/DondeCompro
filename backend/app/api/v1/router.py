@@ -16,12 +16,14 @@ from app.modules.sales.router import router as sales_router
 from app.modules.subscriptions.router import router as subscriptions_router
 from app.modules.supplier_import.router import router as supplier_import_router
 from app.routers.catalog_autocomplete import router as catalog_autocomplete_router
+from app.routers.tenant_price_adjustments import router as tenant_price_adjustments_router
 
 api_router = APIRouter()
 api_router.include_router(auth_router)
 api_router.include_router(catalog_router)
 api_router.include_router(catalog_autocomplete_router)
 api_router.include_router(supplier_import_router)
+api_router.include_router(tenant_price_adjustments_router)
 api_router.include_router(merchants_router)
 api_router.include_router(inventory_router)
 api_router.include_router(pos_inventory_router)

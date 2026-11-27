@@ -181,6 +181,10 @@ class PriceUpdateLog(UUIDMixin, TimestampMixin, Base):
         nullable=False,
         default=PriceUpdateReason.MANUAL,
     )
+    reference_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=True, index=True
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_by: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
