@@ -67,7 +67,7 @@ export default function ConsumerHomePage() {
   const [authChecked, setAuthChecked] = useState(false);
 
   const [inputValue, setInputValue] = useState("");
-  const [queries, setQueries] = useState<string[]>(["cemento", "cal", "electricista"]);
+  const [queries, setQueries] = useState<string[]>([]);
   const [latitude, setLatitude] = useState(DEFAULT_NEUQUEN_LOCATION.latitude);
   const [longitude, setLongitude] = useState(DEFAULT_NEUQUEN_LOCATION.longitude);
   const [locationLabel, setLocationLabel] = useState(DEFAULT_NEUQUEN_LOCATION.label);
@@ -866,14 +866,25 @@ export default function ConsumerHomePage() {
                 <div className="bg-[var(--color-surface)] rounded-2xl p-8 border border-slate-200 text-center space-y-2">
                   <Store className="w-10 h-10 text-slate-300 mx-auto" />
                   <p className="font-semibold text-[var(--color-text-main)]">
-                    No encontramos comercios con esos filtros en este radio.
+                    {queries.length === 0
+                      ? "Ingresá el artículo, servicio o alquiler que estás buscando."
+                      : "No encontramos comercios con esos filtros en este radio."}
                   </p>
                   <p className="text-xs text-[var(--color-text-muted)]">
-                    Probá quitar filtros, ampliar el radio o cargar un local desde el{" "}
-                    <Link href="/comercio" className="text-[var(--color-primary)] font-semibold underline">
-                      Portal Comercio
-                    </Link>
-                    .
+                    {queries.length === 0 ? (
+                      "Escribí en el buscador superior y presioná Enter o elegí una sugerencia rápida."
+                    ) : (
+                      <>
+                        Probá quitar filtros, ampliar el radio o cargar un local desde el{" "}
+                        <Link
+                          href="/comercio"
+                          className="text-[var(--color-primary)] font-semibold underline"
+                        >
+                          Portal Comercio
+                        </Link>
+                        .
+                      </>
+                    )}
                   </p>
                 </div>
               ) : (
