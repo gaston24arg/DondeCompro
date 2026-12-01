@@ -68,6 +68,11 @@ export default function ConsumerHomePage() {
 
   const [inputValue, setInputValue] = useState("");
   const [queries, setQueries] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<
+    { label: string; belongs_to: string; kind: "PRODUCT" | "SERVICE" | "RUBRO" | "BRAND"; display: string }[]
+  >([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
   const [latitude, setLatitude] = useState(DEFAULT_NEUQUEN_LOCATION.latitude);
   const [longitude, setLongitude] = useState(DEFAULT_NEUQUEN_LOCATION.longitude);
   const [locationLabel, setLocationLabel] = useState(DEFAULT_NEUQUEN_LOCATION.label);
@@ -279,6 +284,9 @@ export default function ConsumerHomePage() {
   const addQueryTerm = (termRaw?: string) => {
     const term = (termRaw ?? inputValue).trim();
     if (!term) return;
+    setSuggestions([]);
+    setShowSuggestions(false);
+    setActiveSuggestionIdx(-1);
     if (queries.length >= 5) {
       const msg = "Podés consultar hasta 5 productos o servicios simultáneamente.";
       setError(msg);
@@ -301,6 +309,38 @@ export default function ConsumerHomePage() {
     setQueries(next);
     runSearch(next);
   };
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const trimmed = inputValue.trim();
+    if (trimmed.length < 1) {
+      setSuggestions([]);
+      setShowSuggestions(false);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiFetch<{
+          query: string;
+          suggestions: {
+            label: string;
+            belongs_to: string;
+            kind: "PRODUCT" | "SERVICE" | "RUBRO" | "BRAND";
+            display: string;
+          }[];
+        }>(`/consumer/suggest?q=${encodeURIComponent(trimmed)}&scope=${scope}&limit=8`, {
+          merchantId: null,
+        });
+        setSuggestions(res.suggestions);
+        setShowSuggestions(res.suggestions.length > 0);
+        setActiveSuggestionIdx(-1);
+      } catch {
+        setSuggestions([]);
+        setShowSuggestions(false);
+      }
+    }, 160);
+    return () => clearTimeout(timer);
+  }, [inputValue, scope, isAuthenticated]);
 
   const stopLiveTracking = useCallback(() => {
     if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
@@ -542,49 +582,126 @@ export default function ConsumerHomePage() {
             </button>
           </div>
 
-          {/* Input de búsqueda + Botón agregar */}
-          <div className="bg-white rounded-2xl p-2 shadow-lg flex flex-col sm:flex-row gap-2">
-            <div className="flex-1 flex items-center gap-2 px-3">
-              <Search className="w-5 h-5 text-[var(--color-text-muted)] shrink-0" />
-              <input
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addQueryTerm();
+          {/* Input de búsqueda + Botón agregar + Sugerencias en vivo */}
+          <div className="relative">
+            <div className="bg-white rounded-2xl p-2 shadow-lg flex flex-col sm:flex-row gap-2">
+              <div className="flex-1 flex items-center gap-2 px-3">
+                <Search className="w-5 h-5 text-[var(--color-text-muted)] shrink-0" />
+                <input
+                  type="text"
+                  value={inputValue}
+                  onFocus={() => {
+                    if (suggestions.length > 0) setShowSuggestions(true);
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => setShowSuggestions(false), 180);
+                  }}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown" && suggestions.length > 0) {
+                      e.preventDefault();
+                      setShowSuggestions(true);
+                      setActiveSuggestionIdx((prev) =>
+                        prev < suggestions.length - 1 ? prev + 1 : 0
+                      );
+                      return;
+                    }
+                    if (e.key === "ArrowUp" && suggestions.length > 0) {
+                      e.preventDefault();
+                      setActiveSuggestionIdx((prev) =>
+                        prev > 0 ? prev - 1 : suggestions.length - 1
+                      );
+                      return;
+                    }
+                    if (e.key === "Escape") {
+                      setShowSuggestions(false);
+                      return;
+                    }
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (
+                        showSuggestions &&
+                        activeSuggestionIdx >= 0 &&
+                        suggestions[activeSuggestionIdx]
+                      ) {
+                        addQueryTerm(suggestions[activeSuggestionIdx].label);
+                      } else {
+                        addQueryTerm();
+                      }
+                    }
+                  }}
+                  placeholder={
+                    queries.length >= 5
+                      ? "Alcanzaste el máximo de 5 productos/servicios"
+                      : "Ej: chocolate, gasista, kiosco, arcor... (escribí para ver sugerencias)"
                   }
-                }}
-                placeholder={
-                  queries.length >= 5
-                    ? "Alcanzaste el máximo de 5 productos/servicios"
-                    : "Ej: cemento, cal, pintura, electricista... (Enter para agregar)"
-                }
-                disabled={queries.length >= 5}
-                className="w-full py-2 text-sm text-[var(--color-text-main)] placeholder:text-slate-400 focus:outline-none disabled:bg-transparent"
-              />
+                  disabled={queries.length >= 5}
+                  className="w-full py-2 text-sm text-[var(--color-text-main)] placeholder:text-slate-400 focus:outline-none disabled:bg-transparent"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => addQueryTerm()}
+                  disabled={queries.length >= 5 || !inputValue.trim()}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-[var(--color-secondary)] disabled:opacity-40 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  Agregar ({queries.length}/5)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runSearch()}
+                  disabled={loading || queries.length === 0}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white shadow-md transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <Search className="w-4 h-4" />
+                  {loading ? "Buscando..." : "Buscar"}
+                </button>
+              </div>
             </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => addQueryTerm()}
-                disabled={queries.length >= 5 || !inputValue.trim()}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-[var(--color-secondary)] disabled:opacity-40 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                Agregar ({queries.length}/5)
-              </button>
-              <button
-                type="button"
-                onClick={() => runSearch()}
-                disabled={loading || queries.length === 0}
-                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white shadow-md transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                <Search className="w-4 h-4" />
-                {loading ? "Buscando..." : "Buscar"}
-              </button>
-            </div>
+
+            {showSuggestions && suggestions.length > 0 && (
+              <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden z-40">
+                <ul className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                  {suggestions.map((sug, idx) => {
+                    const badgeColor =
+                      sug.kind === "SERVICE"
+                        ? "bg-[#072083]/10 text-[#072083]"
+                        : sug.kind === "RUBRO"
+                          ? "bg-[#F5B700]/25 text-amber-950"
+                          : sug.kind === "BRAND"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-[#F85B1A]/15 text-[#F85B1A]";
+                    return (
+                      <li key={`${sug.kind}-${sug.label}`}>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            addQueryTerm(sug.label);
+                          }}
+                          className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 text-sm transition-colors cursor-pointer ${
+                            idx === activeSuggestionIdx ? "bg-orange-50" : "hover:bg-slate-50"
+                          }`}
+                        >
+                          <span className="font-bold text-slate-900 truncate">
+                            {sug.label}{" "}
+                            <span className="font-normal text-slate-400">-</span>{" "}
+                            <span className="font-semibold text-slate-600">{sug.belongs_to}</span>
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase shrink-0 ${badgeColor}`}
+                          >
+                            {sug.belongs_to}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
           </div>
 
           {/* Chips activos + Sugerencias rápidas + Filtros */}

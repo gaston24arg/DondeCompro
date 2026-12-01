@@ -84,3 +84,15 @@ class ConsumerSearchResponse(BaseModel):
     total_merchants: int
     sort_by: Literal["matches", "distance", "rating"]
     results: list[ConsumerMerchantMatchOut]
+
+
+class SearchSuggestionOut(BaseModel):
+    label: str
+    belongs_to: str
+    kind: Literal["PRODUCT", "SERVICE", "RUBRO", "BRAND"]
+    display: str
+
+
+class SearchSuggestResponse(BaseModel):
+    query: str
+    suggestions: list[SearchSuggestionOut]

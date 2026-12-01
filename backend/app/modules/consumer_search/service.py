@@ -11,6 +11,8 @@ from app.modules.consumer_search.schemas import (
     ConsumerSearchRequest,
     ConsumerSearchResponse,
     MatchedOfferingOut,
+    SearchSuggestionOut,
+    SearchSuggestResponse,
 )
 from app.modules.merchants.models import Merchant
 from app.shared.utils import build_whatsapp_url, compute_open_status
@@ -355,3 +357,133 @@ async def search_nearby_merchants(
         sort_by=req.sort_by,
         results=trimmed,
     )
+
+
+SUGGEST_SQL = text(
+    """
+    WITH raw_suggestions AS (
+        SELECT
+            r.name AS label,
+            'RUBRO'::text AS belongs_to,
+            'RUBRO'::text AS kind,
+            CASE
+                WHEN unaccent(lower(r.name)) LIKE unaccent(lower(:prefix)) THEN 1
+                ELSE 2
+            END AS prio
+        FROM rubros r
+        WHERE r.is_active = TRUE
+          AND unaccent(lower(r.name)) LIKE unaccent(lower(:contains))
+
+        UNION ALL
+
+        SELECT
+            p.name AS label,
+            COALESCE(c.name, r.name, 'ARTICULO') AS belongs_to,
+            'PRODUCT'::text AS kind,
+            CASE
+                WHEN unaccent(lower(p.name)) LIKE unaccent(lower(:prefix)) THEN 1
+                ELSE 2
+            END AS prio
+        FROM master_products p
+        LEFT JOIN categories c ON c.id = p.category_id
+        LEFT JOIN rubros r ON r.id = p.rubro_id
+        WHERE :scope IN ('ALL', 'PRODUCT', 'RENTAL')
+          AND p.status = 'ACTIVE'
+          AND unaccent(lower(p.name)) LIKE unaccent(lower(:contains))
+
+        UNION ALL
+
+        SELECT
+            g.canonical_name AS label,
+            COALESCE(cc.name, cr.name, 'ARTICULO') AS belongs_to,
+            'PRODUCT'::text AS kind,
+            CASE
+                WHEN unaccent(lower(g.canonical_name)) LIKE unaccent(lower(:prefix)) THEN 1
+                ELSE 2
+            END AS prio
+        FROM global_catalog_products g
+        LEFT JOIN catalog_categories cc ON cc.id = g.category_id
+        LEFT JOIN catalog_rubros cr ON cr.id = g.rubro_id
+        WHERE :scope IN ('ALL', 'PRODUCT', 'RENTAL')
+          AND unaccent(lower(g.canonical_name)) LIKE unaccent(lower(:contains))
+
+        UNION ALL
+
+        SELECT
+            s.name AS label,
+            'SERVICIO'::text AS belongs_to,
+            'SERVICE'::text AS kind,
+            CASE
+                WHEN unaccent(lower(s.name)) LIKE unaccent(lower(:prefix)) THEN 1
+                ELSE 2
+            END AS prio
+        FROM master_services s
+        WHERE :scope IN ('ALL', 'SERVICE', 'RENTAL')
+          AND s.status = 'ACTIVE'
+          AND unaccent(lower(s.name)) LIKE unaccent(lower(:contains))
+
+        UNION ALL
+
+        SELECT DISTINCT
+            b.brand AS label,
+            'MARCA'::text AS belongs_to,
+            'BRAND'::text AS kind,
+            CASE
+                WHEN unaccent(lower(b.brand)) LIKE unaccent(lower(:prefix)) THEN 1
+                ELSE 2
+            END AS prio
+        FROM (
+            SELECT brand FROM master_products WHERE brand IS NOT NULL AND brand <> ''
+            UNION
+            SELECT brand FROM global_catalog_products WHERE brand IS NOT NULL AND brand <> ''
+        ) b
+        WHERE :scope IN ('ALL', 'PRODUCT', 'RENTAL')
+          AND unaccent(lower(b.brand)) LIKE unaccent(lower(:contains))
+    )
+    SELECT DISTINCT ON (upper(label), kind)
+        label,
+        belongs_to,
+        kind,
+        prio
+    FROM raw_suggestions
+    ORDER BY upper(label), kind, prio ASC
+    LIMIT :raw_limit
+    """
+)
+
+
+async def suggest_terms(
+    db: AsyncSession,
+    *,
+    q: str,
+    scope: str = "ALL",
+    limit: int = 10,
+) -> SearchSuggestResponse:
+    """Autocompleta artículos, servicios, rubros y marcas mostrando 'Nombre - Pertenencia'."""
+    clean = q.strip()
+    if not clean:
+        return SearchSuggestResponse(query="", suggestions=[])
+
+    rows = (
+        await db.execute(
+            SUGGEST_SQL,
+            {
+                "prefix": f"{clean}%",
+                "contains": f"%{clean}%",
+                "scope": scope,
+                "raw_limit": limit * 3,
+            },
+        )
+    ).mappings().all()
+
+    sorted_rows = sorted(rows, key=lambda r: (int(r["prio"]), str(r["label"]).upper()))[:limit]
+    suggestions = [
+        SearchSuggestionOut(
+            label=str(r["label"]),
+            belongs_to=str(r["belongs_to"]),
+            kind=r["kind"],
+            display=f"{r['label']} - {r['belongs_to']}",
+        )
+        for r in sorted_rows
+    ]
+    return SearchSuggestResponse(query=clean, suggestions=suggestions)
